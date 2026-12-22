@@ -1,16 +1,27 @@
-import sqlite3, hashlib, os
+import json, hashlib, os, base64, requests
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
-DB = os.path.join(os.path.dirname(__file__), 'chat_history.db')
+TOKEN = os.environ.get('GH_TOKEN')
+REPO = os.environ.get('GH_REPO')
+API_URL = f"https://github.com{REPO}/contents/db.json"
+HEADERS = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json"}
 
 def h_pwd(p): return hashlib.sha256(p.encode()).hexdigest()
 
-def get_db():
-    con = sqlite3.connect(DB)
-    con.execute('CREATE TABLE IF NOT EXISTS users (u TEXT PRIMARY KEY, p TEXT)')
-    con.execute('CREATE TABLE IF NOT EXISTS msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, s TEXT, r TEXT, t TEXT)')
-    return con
+def load_db():
+    r = requests.get(API_URL, headers=HEADERS)
+    if r.status_code == 200:
+        j = r.json()
+        data = json.loads(base64.b64decode(j['content']).decode('utf-8'))
+        return data, j['sha']
+    return {'users': {}, 'msgs': []}, None
+
+def save_db(data, sha):
+    content = base64.b64encode(json.dumps(data, ensure_ascii=False).encode('utf-8')).decode('utf-8')
+    payload = {"message": "upd", "content": content}
+    if sha: payload["sha"] = sha
+    requests.put(API_URL, headers=HEADERS, json=payload)
 
 HTML = """<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -90,7 +101,7 @@ async function loginWith(un, pw, silent){
   document.getElementById('login').style.display='none'; document.getElementById('app').style.display='flex';
   document.getElementById('me_lbl').textContent='👤 '+u; document.getElementById('hdr').textContent='Выбери контакт';
   document.getElementById('chat').innerHTML=''; drawC(); load();
-  if(timer)clearInterval(timer); timer=setInterval(load, 1500);
+  if(timer)clearInterval(timer); timer=setInterval(load, 2000);
 }
 function logout(){
   if(timer)clearInterval(timer); u=''; p=''; peer='';
@@ -131,22 +142,24 @@ def index(): return HTML
 @app.route('/api', methods=['POST'])
 def api():
     m = request.get_json(force=True)
-    con = get_db(); act = m.get('a'); out = {'ok': False}
-    row = con.execute('SELECT p FROM users WHERE u=?', (m.get('u'),)).fetchone()
+    db, sha = load_db(); act = m.get('a'); out = {'ok': False}
+    u = m.get('u', '')
     if act == 'auth':
         pw = h_pwd(m['p'])
-        if not row: con.execute('INSERT INTO users VALUES (?,?)', (m['u'], pw)); con.commit(); out = {'ok': True}
-        elif row[0] == pw: out = {'ok': True}
-        else: out = {'ok': False, 'info': 'Неверный пароль!'}
-    elif row and row[0] == h_pwd(m.get('p', '')):
+        if u not in db['users']:
+            db['users'][u] = pw; save_db(db, sha); out = {'ok': True}
+        elif db['users'][u] == pw:
+            out = {'ok': True}
+        else:
+            out = {'ok': False, 'info': 'Неверный пароль!'}
+    elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
         if act == 'send' and m.get('txt', '').strip():
-            con.execute('INSERT INTO msgs (s, r, t) VALUES (?,?,?)', (m['u'], m['peer'], m['txt'].strip())); con.commit(); out = {'ok': True}
+            db['msgs'].append([u, m['peer'], m['txt'].strip()]); save_db(db, sha); out = {'ok': True}
         elif act == 'sync':
-            msgs = con.execute('SELECT s, t FROM msgs WHERE (s=? AND r=?) OR (s=? AND r=?) ORDER BY id', (m['u'], m['peer'], m['peer'], m['u'])).fetchall() if m.get('peer') else []
-            s1 = [r[0] for r in con.execute('SELECT DISTINCT s FROM msgs WHERE r=?', (m['u'],)).fetchall()]
-            s2 = [r[0] for r in con.execute('SELECT DISTINCT r FROM msgs WHERE s=?', (m['u'],)).fetchall()]
-            out = {'ok': True, 'msgs': msgs, 'peers': list(set(s1 + s2))}
-    con.close()
+            p = m.get('peer')
+            msgs = [[x[0], x[2]] for x in db['msgs'] if (x[0]==u and x[1]==p) or (x[0]==p and x[1]==u)] if p else []
+            peers = list({x[0] for x in db['msgs'] if x[1]==u} | {x[1] for x in db['msgs'] if x[0]==u})
+            out = {'ok': True, 'msgs': msgs, 'peers': peers}
     return jsonify(out)
 
 if __name__ == '__main__':

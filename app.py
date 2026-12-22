@@ -19,6 +19,7 @@ HTML = """<!DOCTYPE html><html><head><meta charset="utf-8">
 #login{margin:auto;background:#282a36;padding:22px;border-radius:16px;width:90%;max-width:320px;display:flex;flex-direction:column;gap:10px}
 input,button{padding:12px;border-radius:10px;border:none;font-size:16px}
 input{background:#44475a;color:#fff;outline:none} button{background:#50fa7b;color:#1e1e2e;font-weight:bold;cursor:pointer}
+.acc-row{display:flex;gap:6px} .acc-btn{flex:1;background:#44475a;color:#fff;text-align:left} .del-btn{background:#ff5555;color:#fff;padding:12px 14px}
 #app{display:none;width:100%;height:100%;flex-direction:row}
 #side{width:220px;background:#282a36;padding:10px;display:flex;flex-direction:column;gap:8px;border-right:1px solid #44475a}
 #clist{display:flex;flex-direction:column;gap:6px;overflow-y:auto}
@@ -35,27 +36,66 @@ input{background:#44475a;color:#fff;outline:none} button{background:#50fa7b;colo
 @media(max-width:650px){#app{flex-direction:column}#side{width:100%;border-right:none;border-bottom:1px solid #44475a}#clist{flex-direction:row;overflow-x:auto}}
 </style></head><body>
 <div id="login"><h2 style="margin:0;text-align:center">🚙 Мой Мессенджер</h2>
-<input id="u" placeholder="Ник или номер"><input id="p" type="password" placeholder="Пароль">
+<div id="saved" style="display:flex;flex-direction:column;gap:6px"></div>
+<div id="form" style="display:flex;flex-direction:column;gap:10px">
+<input id="u" placeholder="Ник или номер"><input id="p" type="password" placeholder="Пароль" onkeydown="if(event.key==='Enter')auth()">
 <button onclick="auth()">Войти / Создать</button></div>
+<button id="show_form_btn" style="display:none;background:#6272a4;color:#fff" onclick="toggleForm(true)">+ Добавить аккаунт</button></div>
 <div id="app"><div id="side"><div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
 <span id="me_lbl" style="color:#50fa7b;font-weight:bold;overflow:hidden;text-overflow:ellipsis"></span>
 <div style="display:flex;gap:4px"><button style="background:#6272a4;color:#fff;padding:6px 10px" onclick="addC()">+</button>
-<button style="background:#ff5555;color:#fff;padding:6px 10px" onclick="location.reload()">Выйти</button></div></div>
+<button style="background:#ff5555;color:#fff;padding:6px 10px" onclick="logout()">Выйти</button></div></div>
 <div id="clist"></div></div><div id="main"><div id="hdr">Выбери контакт</div><div id="chat"></div>
 <div id="emo"><button onclick="addE('🚙')">🚙</button><button onclick="addE('😂')">😂</button><button onclick="addE('👍')">👍</button><button onclick="addE('🔥')">🔥</button><button onclick="addE('❤️')">❤️</button><button onclick="addE('😎')">😎</button></div>
 <div id="bar"><input id="txt" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div></div></div>
 <script>
-let u='', p='', peer='', contacts=[], lastLen=-1;
+let u='', p='', peer='', contacts=[], lastLen=-1, timer=null;
+let accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
+const saveAccs=()=>localStorage.setItem('saved_accs',JSON.stringify(accs));
 const key=()=>'contacts_'+u.toLowerCase();
 const saveC=()=>localStorage.setItem(key(),JSON.stringify(contacts));
 async function api(d){let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});return r.json()}
+
+function toggleForm(show){
+  document.getElementById('form').style.display=show?'flex':'none';
+  document.getElementById('show_form_btn').style.display=show?'none':'block';
+}
+function renderLogin(auto){
+  let box=document.getElementById('saved'); box.innerHTML='';
+  if(auto && accs.length===1){return loginWith(accs[0].u, accs[0].p, true);}
+  if(accs.length>0){
+    accs.forEach((a,i)=>{
+      let row=document.createElement('div'); row.className='acc-row';
+      let b=document.createElement('button'); b.className='acc-btn'; b.textContent='👤 '+a.u; b.onclick=()=>loginWith(a.u,a.p,false);
+      let del=document.createElement('button'); del.className='del-btn'; del.textContent='✕';
+      del.onclick=()=>{accs.splice(i,1);saveAccs();renderLogin(false)};
+      row.append(b,del); box.appendChild(row);
+    });
+    toggleForm(false);
+  }else{toggleForm(true);}
+}
 async function auth(){
-  u=document.getElementById('u').value.trim(); p=document.getElementById('p').value.trim();
-  if(!u||!p)return alert('Введи ник и пароль');
-  let res=await api({a:'auth',u,p}); if(!res.ok)return alert(res.info);
+  let un=document.getElementById('u').value.trim(), pw=document.getElementById('p').value.trim();
+  if(!un||!pw)return alert('Введи ник и пароль');
+  await loginWith(un, pw, false);
+}
+async function loginWith(un, pw, silent){
+  let res=await api({a:'auth',u:un,p:pw});
+  if(!res.ok){if(!silent)alert(res.info); renderLogin(false); return;}
+  u=un; p=pw; peer=''; lastLen=-1;
+  let idx=accs.findIndex(x=>x.u===un);
+  if(idx>=0)accs[idx].p=pw; else accs.push({u:un,p:pw});
+  saveAccs();
   contacts=JSON.parse(localStorage.getItem(key())||'[]');
   document.getElementById('login').style.display='none'; document.getElementById('app').style.display='flex';
-  document.getElementById('me_lbl').innerText='👤 '+u; drawC(); load(); setInterval(load, 1500);
+  document.getElementById('me_lbl').textContent='👤 '+u; document.getElementById('hdr').textContent='Выбери контакт';
+  document.getElementById('chat').innerHTML=''; drawC(); load();
+  if(timer)clearInterval(timer); timer=setInterval(load, 1500);
+}
+function logout(){
+  if(timer)clearInterval(timer); u=''; p=''; peer='';
+  document.getElementById('app').style.display='none'; document.getElementById('login').style.display='flex';
+  renderLogin(false);
 }
 function drawC(){
   let box=document.getElementById('clist'); box.innerHTML='';
@@ -82,6 +122,7 @@ async function send(){
   let inp=document.getElementById('txt'), txt=inp.value.trim(); if(!peer||!txt)return;
   inp.value=''; await api({a:'send',u,p,peer,txt}); load();
 }
+renderLogin(true);
 </script></body></html>"""
 
 @app.route('/')

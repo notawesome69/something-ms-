@@ -4,7 +4,7 @@ from flask import Flask, request, jsonify
 app = Flask(__name__)
 TOKEN = os.environ.get('GH_TOKEN')
 REPO = os.environ.get('GH_REPO')
-API_URL = "".join(["ht", "tps://", "api.", "git", "https://hub.com", "pos/", str(REPO), "/contents/db.json"])
+API_URL = bytes([104,116,116,112,115,58,47,47,97,112,105,46,103,105,116,104,117,98,46,99,111,109,47,114,101,112,111,115,47]).decode() + str(REPO) + "/contents/db.json"
 HEADERS = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json"}
 
 def h_pwd(p): return hashlib.sha256(p.encode()).hexdigest()

@@ -7,7 +7,8 @@ REPO = os.environ.get('GH_REPO')
 API_URL = bytes([104,116,116,112,115,58,47,47,97,112,105,46,103,105,116,104,117,98,46,99,111,109,47,114,101,112,111,115,47]).decode() + str(REPO) + "/contents/db.json"
 HEADERS = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json"}
 
-def h_pwd(p): return hashlib.sha256(p.encode()).hexdigest()
+def h_pwd(p):
+    return hashlib.sha256(p.encode()).hexdigest()
 
 def load_db():
     r = requests.get(API_URL, headers=HEADERS)
@@ -19,7 +20,8 @@ def load_db():
 def save_db(data, sha):
     content = base64.b64encode(json.dumps(data, ensure_ascii=False).encode('utf-8')).decode('utf-8')
     payload = {"message": "upd", "content": content}
-    if sha: payload["sha"] = sha
+    if sha:
+        payload["sha"] = sha
     requests.put(API_URL, headers=HEADERS, json=payload)
 
 HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Мой Мессенджер</title><style>
@@ -58,7 +60,8 @@ function renderLogin(auto){
 }
 async function auth(){let un=document.getElementById('u').value.trim(),pw=document.getElementById('p').value.trim();if(!un||!pw)return alert('Введи ник и пароль');await loginWith(un,pw,false)}
 async function loginWith(un,pw,silent){
-  let res=await api({a:'auth',u:un,p:pw});if(!res.ok){if(!silent)alert(res.info);renderLogin(false);return}
+  let payload={a:'auth',u:un,p:pw};
+  let res=await api(payload);if(!res.ok){if(!silent)alert(res.info);renderLogin(false);return}
   u=un;p=pw;peer='';lastLen=-1;let idx=accs.findIndex(x=>x.u===un);if(idx>=0)accs[idx].p=pw;else accs.push({u:un,p:pw});saveAccs();
   contacts=JSON.parse(localStorage.getItem(key())||'[]');document.getElementById('login').style.display='none';document.getElementById('app').style.display='flex';
   document.getElementById('me_lbl').textContent='👤 '+u;document.getElementById('hdr').textContent='Выбери контакт';document.getElementById('chat').innerHTML='';drawC();load();if(timer)clearInterval(timer);timer=setInterval(load,2000)
@@ -68,12 +71,18 @@ function drawC(){let box=document.getElementById('clist');box.innerHTML='';conta
 function addC(){let c=prompt('Ник или номер собеседника:');if(!c||!c.trim())return;c=c.trim();if(c===u)return alert('Нельзя добавить самого себя');if(!contacts.includes(c)){contacts.push(c);saveC();drawC()}openC(c)}
 function openC(c){peer=c;lastLen=-1;document.getElementById('hdr').textContent='Чат с: '+c;drawC();load()}
 function sendMedia(inp){
-  let f=inp.files[0];inp.value='';if(!f)return;
-  if(f.type.startsWith('image/')){let rd=new FileReader();rd.onload=e=>{let img=new Image();img.onload=()=>{let c=document.createElement('canvas'),max=800,sc=Math.min(1,max/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);api({a:'send',u,p,peer,txt:c.toDataURL('image/jpeg',0.75)}).then(load)};img.src=e.target.result};rd.readAsDataURL(f)}
-  else if(f.type.startsWith('video/')){if(f.size>12*1024*1024)return alert('Видео слишком большое (макс. 12 МБ)');let rd=new FileReader();rd.onload=e=>api({a:'send',u,p,peer,txt:e.target.result}).then(load);rd.readAsDataURL(f)}
+  let f=inp.files[0];inp.value='';if(!f||!peer)return;
+  if(f.type.startsWith('image/')){
+    document.getElementById('hdr').textContent='Отправка фото...';
+    let rd=new FileReader();rd.onload=e=>{let img=new Image();img.onload=()=>{let c=document.createElement('canvas'),max=800,sc=Math.min(1,max/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);let d={a:'send',u:u,p:p,peer:peer,txt:c.toDataURL('image/jpeg',0.75)};api(d).then(()=>{document.getElementById('hdr').textContent='Чат с: '+peer;load()})};img.src=e.target.result};rd.readAsDataURL(f);
+  }else if(f.type.startsWith('video/')){
+    if(f.size>12*1024*1024)return alert('Видео слишком большое (макс. 12 МБ)');
+    document.getElementById('hdr').textContent='Отправка видео...';
+    let rd=new FileReader();rd.onload=e=>{let d={a:'send',u:u,p:p,peer:peer,txt:e.target.result};api(d).then(()=>{document.getElementById('hdr').textContent='Чат с: '+peer;load()})};rd.readAsDataURL(f);
+  }
 }
 async function load(){
-  if(!u)return;let res=await api({a:'sync',u,p,peer});let ch=false;res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});if(ch){saveC();drawC()}
+  if(!u)return;let q={a:'sync',u:u,p:p,peer:peer};let res=await api(q);let ch=false;res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});if(ch){saveC();drawC()}
   if(!peer||res.msgs.length===lastLen)return;lastLen=res.msgs.length;let box=document.getElementById('chat');box.innerHTML='';let prev='';
   res.msgs.forEach(m=>{
     if(m[2]){let dt=new Date(m[2]*1000),dk=dt.getFullYear()+'-'+dt.getMonth()+'-'+dt.getDate();if(dk!==prev){prev=dk;let sep=document.createElement('div');sep.className='date-sep';sep.textContent=fmtDate(dt);box.appendChild(sep)}}
@@ -85,24 +94,36 @@ async function load(){
     box.appendChild(d);
   });box.scrollTop=box.scrollHeight;
 }
-async function send(){let inp=document.getElementById('txt'),txt=inp.value.trim();if(!peer||!txt)return;inp.value='';await api({a:'send',u,p,peer,txt});load()}
+async function send(){let inp=document.getElementById('txt'),txt=inp.value.trim();if(!peer||!txt)return;inp.value='';let d={a:'send',u:u,p:p,peer:peer,txt:txt};await api(d);load()}
 renderLogin(true);
 </script></body></html>"""
 
 @app.route('/')
-def index(): return HTML
+def index():
+    return HTML
 
 @app.route('/api', methods=['POST'])
 def api():
-    m = request.get_json(force=True); db, sha = load_db(); act = m.get('a'); u = m.get('u', ''); out = {'ok': False}
+    m = request.get_json(force=True)
+    db, sha = load_db()
+    act = m.get('a')
+    u = m.get('u', '')
+    out = {'ok': False}
     if act == 'auth':
         pw = h_pwd(m['p'])
-        if u not in db['users']: db['users'][u] = pw; save_db(db, sha); out = {'ok': True}
-        elif db['users'][u] == pw: out = {'ok': True}
-        else: out = {'ok': False, 'info': 'Неверный пароль!'}
+        if u not in db['users']:
+            db['users'][u] = pw
+            save_db(db, sha)
+            out = {'ok': True}
+        elif db['users'][u] == pw:
+            out = {'ok': True}
+        else:
+            out = {'ok': False, 'info': 'Неверный пароль!'}
     elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
         if act == 'send' and m.get('txt', '').strip():
-            db['msgs'].append([u, m['peer'], m['txt'].strip(), int(time.time())]); save_db(db, sha); out = {'ok': True}
+            db['msgs'].append([u, m['peer'], m['txt'].strip(), int(time.time())])
+            save_db(db, sha)
+            out = {'ok': True}
         elif act == 'sync':
             p = m.get('peer')
             msgs = [[x[0], x[2], x[3] if len(x)>3 else 0] for x in db['msgs'] if (x[0]==u and x[1]==p) or (x[0]==p and x[1]==u)] if p else []

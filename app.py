@@ -31,7 +31,7 @@ def save_db(data, sha):
 
 HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Мой Мессенджер</title>
 <link rel="preconnect" href="https://googleapis.com"><link href="https://googleapis.com" rel="stylesheet"><style>
-*{box-sizing:border-box;font-family:'Nunito','SF Pro Rounded','Segoe UI',sans-serif}
+*{box-sizing:border-box;font-family:'Georgia','Times New Roman',serif;font-style:italic}
 body{margin:0;background:#1e1e2e;color:#f8f8f2;display:flex;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #login{margin:auto;background:#282a36;padding:24px;border-radius:18px;width:90%;max-width:320px;display:flex;flex-direction:column;gap:10px}
 input,button{padding:12px;border-radius:12px;border:none;font-size:16px}input{background:#44475a;color:#fff;outline:none}button{background:#50fa7b;color:#1e1e2e;font-weight:700;cursor:pointer}

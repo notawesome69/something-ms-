@@ -1,4 +1,4 @@
-import json, hashlib, os, base64, requests, time
+ import json, hashlib, os, base64, requests, time
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
@@ -39,10 +39,9 @@ input{background:#44475a;color:#fff;outline:none} button{background:#50fa7b;colo
 .date-sep{align-self:center;color:#a6adc8;font-size:13px;margin:8px 0 4px}
 .msg{background:#44475a;padding:8px 12px;border-radius:14px;max-width:82%;word-wrap:break-word;font-size:15px;align-self:flex-start}
 .me{background:#bd93f9;color:#1e1e2e;align-self:flex-end}
+.msg img,.msg video{max-width:100%;max-height:260px;border-radius:10px;display:block;margin-top:4px}
 .tm{font-size:11px;opacity:0.7;margin-left:8px;white-space:nowrap;float:right;margin-top:4px}
-#emo{display:flex;gap:6px;padding:6px 10px;background:#282a36;overflow-x:auto}
-#emo button{padding:6px 10px;background:#44475a;font-size:18px;border-radius:8px}
-#bar{display:flex;padding:8px 10px;background:#282a36;gap:8px} #bar input{flex:1;min-width:0}
+#bar{display:flex;padding:8px 10px;background:#282a36;gap:8px;align-items:center} #bar input[type=text]{flex:1;min-width:0}
 .cbtn{background:#44475a;color:#fff;text-align:left;padding:10px 12px;white-space:nowrap}
 .cbtn.act{background:#bd93f9;color:#1e1e2e}
 @media(max-width:650px){#app{flex-direction:column}#side{width:100%;border-right:none;border-bottom:1px solid #44475a}#clist{flex-direction:row;overflow-x:auto}}
@@ -58,8 +57,9 @@ input{background:#44475a;color:#fff;outline:none} button{background:#50fa7b;colo
 <div style="display:flex;gap:4px"><button style="background:#6272a4;color:#fff;padding:6px 10px" onclick="addC()">+</button>
 <button style="background:#ff5555;color:#fff;padding:6px 10px" onclick="logout()">Выйти</button></div></div>
 <div id="clist"></div></div><div id="main"><div id="hdr">Выбери контакт</div><div id="chat"></div>
-<div id="emo"><button onclick="addE('🚙')">🚙</button><button onclick="addE('😂')">😂</button><button onclick="addE('👍')">👍</button><button onclick="addE('🔥')">🔥</button><button onclick="addE('❤️')">❤️</button><button onclick="addE('😎')">😎</button></div>
-<div id="bar"><input id="txt" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div></div></div>
+<div id="bar"><input type="file" id="med" accept="image/*,video/*" style="display:none" onchange="sendMedia(this)">
+<button style="background:#6272a4;color:#fff;padding:10px 12px" onclick="if(!peer)return alert('Выбери контакт');document.getElementById('med').click()">📎</button>
+<input type="text" id="txt" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div></div></div>
 <script>
 let u='', p='', peer='', contacts=[], lastLen=-1, timer=null;
 let accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
@@ -99,14 +99,34 @@ function logout(){if(timer)clearInterval(timer);u='';p='';peer='';document.getEl
 function drawC(){let box=document.getElementById('clist');box.innerHTML='';contacts.forEach(c=>{let b=document.createElement('button');b.className='cbtn'+(c===peer?' act':'');b.textContent=c;b.onclick=()=>openC(c);box.appendChild(b)})}
 function addC(){let c=prompt('Ник или номер собеседника:');if(!c||!c.trim())return;c=c.trim();if(c===u)return alert('Нельзя добавить самого себя');if(!contacts.includes(c)){contacts.push(c);saveC();drawC()}openC(c)}
 function openC(c){peer=c;lastLen=-1;document.getElementById('hdr').textContent='Чат с: '+c;drawC();load()}
-function addE(e){document.getElementById('txt').value+=e}
+function sendMedia(inp){
+  let f=inp.files[0]; inp.value=''; if(!f)return;
+  if(f.type.startsWith('image/')){
+    let rd=new FileReader();
+    rd.onload=e=>{
+      let img=new Image();
+      img.onload=()=>{
+        let c=document.createElement('canvas'), max=800, sc=Math.min(1, max/img.width);
+        c.width=img.width*sc; c.height=img.height*sc;
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        api({a:'send',u,p,peer,txt:c.toDataURL('image/jpeg',0.75)}).then(load);
+      }; img.src=e.target.result;
+    }; rd.readAsDataURL(f);
+  }else if(f.type.startsWith('video/')){
+    if(f.size>12*1024*1024)return alert('Видео слишком большое (макс. 12 МБ)');
+    let rd=new FileReader(); rd.onload=e=>api({a:'send',u,p,peer,txt:e.target.result}).then(load); rd.readAsDataURL(f);
+  }
+}
 async function load(){
   if(!u)return;let res=await api({a:'sync',u,p,peer});let ch=false;
   res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});if(ch){saveC();drawC()}
   if(!peer||res.msgs.length===lastLen)return;lastLen=res.msgs.length;let box=document.getElementById('chat');box.innerHTML='';let prev='';
   res.msgs.forEach(m=>{
     if(m[2]){let dt=new Date(m[2]*1000),dk=dt.getFullYear()+'-'+dt.getMonth()+'-'+dt.getDate();if(dk!==prev){prev=dk;let sep=document.createElement('div');sep.className='date-sep';sep.textContent=fmtDate(dt);box.appendChild(sep)}}
-    let d=document.createElement('div');d.className='msg'+(m[0]===u?' me':'');let ts=document.createElement('span');ts.textContent=m[0]+': '+m[1];d.appendChild(ts);
+    let d=document.createElement('div');d.className='msg'+(m[0]===u?' me':'');
+    if(m[1].startsWith('data:image/')){let nm=document.createElement('div');nm.textContent=m[0]+':';let im=document.createElement('img');im.src=m[1];d.append(nm,im)}
+    else if(m[1].startsWith('data:video/')){let nm=document.createElement('div');nm.textContent=m[0]+':';let vd=document.createElement('video');vd.src=m[1];vd.controls=true;vd.playsInline=true;d.append(nm,vd)}
+    else{let ts=document.createElement('span');ts.textContent=m[0]+': '+m[1];d.appendChild(ts)}
     if(m[2]){let tm=document.createElement('span');tm.className='tm';tm.textContent=fmtTime(new Date(m[2]*1000));d.appendChild(tm)}
     box.appendChild(d);
   });box.scrollTop=box.scrollHeight;

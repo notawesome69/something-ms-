@@ -1,4 +1,4 @@
-import json, hashlib, os, base64, requests
+import json, hashlib, os, base64, requests, time
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
@@ -13,8 +13,7 @@ def load_db():
     r = requests.get(API_URL, headers=HEADERS)
     if r.status_code == 200:
         j = r.json()
-        data = json.loads(base64.b64decode(j['content']).decode('utf-8'))
-        return data, j['sha']
+        return json.loads(base64.b64decode(j['content']).decode('utf-8')), j['sha']
     return {'users': {}, 'msgs': []}, None
 
 def save_db(data, sha):
@@ -37,8 +36,10 @@ input{background:#44475a;color:#fff;outline:none} button{background:#50fa7b;colo
 #main{flex:1;display:flex;flex-direction:column;min-width:0}
 #hdr{background:#282a36;padding:12px;font-weight:bold;text-align:center;border-bottom:1px solid #44475a}
 #chat{flex:1;padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
-.msg{background:#44475a;padding:10px 14px;border-radius:14px;max-width:82%;word-wrap:break-word;font-size:15px}
+.date-sep{align-self:center;color:#a6adc8;font-size:13px;margin:8px 0 4px}
+.msg{background:#44475a;padding:8px 12px;border-radius:14px;max-width:82%;word-wrap:break-word;font-size:15px;align-self:flex-start}
 .me{background:#bd93f9;color:#1e1e2e;align-self:flex-end}
+.tm{font-size:11px;opacity:0.7;margin-left:8px;white-space:nowrap;float:right;margin-top:4px}
 #emo{display:flex;gap:6px;padding:6px 10px;background:#282a36;overflow-x:auto}
 #emo button{padding:6px 10px;background:#44475a;font-size:18px;border-radius:8px}
 #bar{display:flex;padding:8px 10px;background:#282a36;gap:8px} #bar input{flex:1;min-width:0}
@@ -65,74 +66,52 @@ let accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
 const saveAccs=()=>localStorage.setItem('saved_accs',JSON.stringify(accs));
 const key=()=>'contacts_'+u.toLowerCase();
 const saveC=()=>localStorage.setItem(key(),JSON.stringify(contacts));
+const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 async function api(d){let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});return r.json()}
 
-function toggleForm(show){
-  document.getElementById('form').style.display=show?'flex':'none';
-  document.getElementById('show_form_btn').style.display=show?'none':'block';
-}
+function fmtDate(dt){let y=dt.getFullYear(),cy=(new Date()).getFullYear();return '- '+dt.getDate()+' '+months[dt.getMonth()]+(y!==cy?' '+y:'')+' -'}
+function fmtTime(dt){return String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0')}
+function toggleForm(s){document.getElementById('form').style.display=s?'flex':'none';document.getElementById('show_form_btn').style.display=s?'none':'block'}
 function renderLogin(auto){
   let box=document.getElementById('saved'); box.innerHTML='';
-  if(auto && accs.length===1){return loginWith(accs[0].u, accs[0].p, true);}
+  if(auto && accs.length===1) return loginWith(accs[0].u, accs[0].p, true);
   if(accs.length>0){
     accs.forEach((a,i)=>{
       let row=document.createElement('div'); row.className='acc-row';
       let b=document.createElement('button'); b.className='acc-btn'; b.textContent='👤 '+a.u; b.onclick=()=>loginWith(a.u,a.p,false);
-      let del=document.createElement('button'); del.className='del-btn'; del.textContent='✕';
-      del.onclick=()=>{accs.splice(i,1);saveAccs();renderLogin(false)};
+      let del=document.createElement('button'); del.className='del-btn'; del.textContent='✕'; del.onclick=()=>{accs.splice(i,1);saveAccs();renderLogin(false)};
       row.append(b,del); box.appendChild(row);
-    });
-    toggleForm(false);
-  }else{toggleForm(true);}
+    }); toggleForm(false);
+  }else toggleForm(true);
 }
-async function auth(){
-  let un=document.getElementById('u').value.trim(), pw=document.getElementById('p').value.trim();
-  if(!un||!pw)return alert('Введи ник и пароль');
-  await loginWith(un, pw, false);
-}
-async function loginWith(un, pw, silent){
+async function auth(){let un=document.getElementById('u').value.trim(),pw=document.getElementById('p').value.trim();if(!un||!pw)return alert('Введи ник и пароль');await loginWith(un,pw,false)}
+async function loginWith(un,pw,silent){
   let res=await api({a:'auth',u:un,p:pw});
-  if(!res.ok){if(!silent)alert(res.info); renderLogin(false); return;}
-  u=un; p=pw; peer=''; lastLen=-1;
-  let idx=accs.findIndex(x=>x.u===un);
-  if(idx>=0)accs[idx].p=pw; else accs.push({u:un,p:pw});
-  saveAccs();
+  if(!res.ok){if(!silent)alert(res.info);renderLogin(false);return}
+  u=un;p=pw;peer='';lastLen=-1;let idx=accs.findIndex(x=>x.u===un);
+  if(idx>=0)accs[idx].p=pw;else accs.push({u:un,p:pw});saveAccs();
   contacts=JSON.parse(localStorage.getItem(key())||'[]');
-  document.getElementById('login').style.display='none'; document.getElementById('app').style.display='flex';
-  document.getElementById('me_lbl').textContent='👤 '+u; document.getElementById('hdr').textContent='Выбери контакт';
-  document.getElementById('chat').innerHTML=''; drawC(); load();
-  if(timer)clearInterval(timer); timer=setInterval(load, 2000);
+  document.getElementById('login').style.display='none';document.getElementById('app').style.display='flex';
+  document.getElementById('me_lbl').textContent='👤 '+u;document.getElementById('hdr').textContent='Выбери контакт';
+  document.getElementById('chat').innerHTML='';drawC();load();if(timer)clearInterval(timer);timer=setInterval(load,2000);
 }
-function logout(){
-  if(timer)clearInterval(timer); u=''; p=''; peer='';
-  document.getElementById('app').style.display='none'; document.getElementById('login').style.display='flex';
-  renderLogin(false);
-}
-function drawC(){
-  let box=document.getElementById('clist'); box.innerHTML='';
-  contacts.forEach(c=>{let b=document.createElement('button');b.className='cbtn'+(c===peer?' act':'');b.textContent=c;b.onclick=()=>openC(c);box.appendChild(b)});
-}
-function addC(){
-  let c=prompt('Ник или номер собеседника:'); if(!c||!c.trim())return; c=c.trim();
-  if(c===u)return alert('Нельзя добавить самого себя');
-  if(!contacts.includes(c)){contacts.push(c);saveC();drawC()} openC(c);
-}
+function logout(){if(timer)clearInterval(timer);u='';p='';peer='';document.getElementById('app').style.display='none';document.getElementById('login').style.display='flex';renderLogin(false)}
+function drawC(){let box=document.getElementById('clist');box.innerHTML='';contacts.forEach(c=>{let b=document.createElement('button');b.className='cbtn'+(c===peer?' act':'');b.textContent=c;b.onclick=()=>openC(c);box.appendChild(b)})}
+function addC(){let c=prompt('Ник или номер собеседника:');if(!c||!c.trim())return;c=c.trim();if(c===u)return alert('Нельзя добавить самого себя');if(!contacts.includes(c)){contacts.push(c);saveC();drawC()}openC(c)}
 function openC(c){peer=c;lastLen=-1;document.getElementById('hdr').textContent='Чат с: '+c;drawC();load()}
 function addE(e){document.getElementById('txt').value+=e}
 async function load(){
-  if(!u)return; let res=await api({a:'sync',u,p,peer});
-  let changed=false;
-  res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);changed=true}});
-  if(changed){saveC();drawC()}
-  if(!peer||res.msgs.length===lastLen)return;
-  lastLen=res.msgs.length; let box=document.getElementById('chat'); box.innerHTML='';
-  res.msgs.forEach(m=>{let d=document.createElement('div');d.className='msg'+(m[0]===u?' me':'');d.textContent=m[0]+': '+m[1];box.appendChild(d)});
-  box.scrollTop=box.scrollHeight;
+  if(!u)return;let res=await api({a:'sync',u,p,peer});let ch=false;
+  res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});if(ch){saveC();drawC()}
+  if(!peer||res.msgs.length===lastLen)return;lastLen=res.msgs.length;let box=document.getElementById('chat');box.innerHTML='';let prev='';
+  res.msgs.forEach(m=>{
+    if(m[2]){let dt=new Date(m[2]*1000),dk=dt.getFullYear()+'-'+dt.getMonth()+'-'+dt.getDate();if(dk!==prev){prev=dk;let sep=document.createElement('div');sep.className='date-sep';sep.textContent=fmtDate(dt);box.appendChild(sep)}}
+    let d=document.createElement('div');d.className='msg'+(m[0]===u?' me':'');let ts=document.createElement('span');ts.textContent=m[0]+': '+m[1];d.appendChild(ts);
+    if(m[2]){let tm=document.createElement('span');tm.className='tm';tm.textContent=fmtTime(new Date(m[2]*1000));d.appendChild(tm)}
+    box.appendChild(d);
+  });box.scrollTop=box.scrollHeight;
 }
-async function send(){
-  let inp=document.getElementById('txt'), txt=inp.value.trim(); if(!peer||!txt)return;
-  inp.value=''; await api({a:'send',u,p,peer,txt}); load();
-}
+async function send(){let inp=document.getElementById('txt'),txt=inp.value.trim();if(!peer||!txt)return;inp.value='';await api({a:'send',u,p,peer,txt});load()}
 renderLogin(true);
 </script></body></html>"""
 
@@ -141,23 +120,18 @@ def index(): return HTML
 
 @app.route('/api', methods=['POST'])
 def api():
-    m = request.get_json(force=True)
-    db, sha = load_db(); act = m.get('a'); out = {'ok': False}
-    u = m.get('u', '')
+    m = request.get_json(force=True); db, sha = load_db(); act = m.get('a'); u = m.get('u', ''); out = {'ok': False}
     if act == 'auth':
         pw = h_pwd(m['p'])
-        if u not in db['users']:
-            db['users'][u] = pw; save_db(db, sha); out = {'ok': True}
-        elif db['users'][u] == pw:
-            out = {'ok': True}
-        else:
-            out = {'ok': False, 'info': 'Неверный пароль!'}
+        if u not in db['users']: db['users'][u] = pw; save_db(db, sha); out = {'ok': True}
+        elif db['users'][u] == pw: out = {'ok': True}
+        else: out = {'ok': False, 'info': 'Неверный пароль!'}
     elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
         if act == 'send' and m.get('txt', '').strip():
-            db['msgs'].append([u, m['peer'], m['txt'].strip()]); save_db(db, sha); out = {'ok': True}
+            db['msgs'].append([u, m['peer'], m['txt'].strip(), int(time.time())]); save_db(db, sha); out = {'ok': True}
         elif act == 'sync':
             p = m.get('peer')
-            msgs = [[x[0], x[2]] for x in db['msgs'] if (x[0]==u and x[1]==p) or (x[0]==p and x[1]==u)] if p else []
+            msgs = [[x[0], x[2], x[3] if len(x)>3 else 0] for x in db['msgs'] if (x[0]==u and x[1]==p) or (x[0]==p and x[1]==u)] if p else []
             peers = list({x[0] for x in db['msgs'] if x[1]==u} | {x[1] for x in db['msgs'] if x[0]==u})
             out = {'ok': True, 'msgs': msgs, 'peers': peers}
     return jsonify(out)

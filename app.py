@@ -55,7 +55,6 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 #set_btn{background:#44475a;color:#f8f8f2;padding:10px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
 @media(max-width:650px){#app{flex-direction:column}#side{width:100%;border-right:none;border-bottom:1px solid #44475a}#clist{flex-direction:row;overflow-x:auto}}
 </style></head><body>
-
 <div id="login"><h2 style="margin:0;text-align:center">🚙 something-ms-</h2><div id="saved" style="display:flex;flex-direction:column;gap:6px"></div>
 <div id="form" style="display:flex;flex-direction:column;gap:10px"><input id="u" placeholder="Уникальный @юзернейм"><input id="p" type="password" placeholder="Пароль" onkeydown="if(event.key==='Enter')auth('login')">
 <div style="display:flex;gap:8px"><button id="lbtn" style="flex:1" onclick="auth('login')">Войти</button><button id="rbtn" style="flex:1;background:#bd93f9;color:#1e1e2e" onclick="auth('reg')">Создать аккаунт</button></div></div>
@@ -80,7 +79,13 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 <div id="p_user" style="font-size:14px;color:#50fa7b"></div>
 <button id="rename_btn" style="display:none;background:#6272a4;color:#fff;padding:9px;font-size:14px;margin-top:2px" onclick="renameCurrent()">✏️ Переименовать контакт у себя</button>
 <div style="background:#1e1e2e;padding:12px;border-radius:12px;text-align:left;margin-top:4px"><div class="d-lbl">О себе:</div><div id="p_bio" class="d-val" style="white-space:pre-wrap"></div></div>
+<button id="del_chat_btn" style="display:none;background:#ff5555;color:#fff;padding:10px;font-size:14px;margin-top:4px" onclick="toggleDelMenu()">🗑️ Удалить чат</button>
+<div id="del_menu" style="display:none;flex-direction:column;gap:6px;background:#1e1e2e;padding:10px;border-radius:12px">
+<button style="background:#ffb86c;color:#1e1e2e;padding:9px;font-size:14px" onclick="doDelete('clear')">Очистить переписку</button>
+<button style="background:#ff5555;color:#fff;padding:9px;font-size:14px" onclick="doDelete('remove')">Удалить контакт (у обоих)</button>
+</div>
 </div></div>
+
 <div id="app"><div id="side"><div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><div id="me_box" style="display:flex;align-items:center;gap:6px;overflow:hidden;cursor:pointer" onclick="openProfile(u)"></div>
 <div style="display:flex;gap:4px"><button style="background:#6272a4;color:#fff;padding:6px 10px" onclick="addC()" title="Найти по @юзернейму">+</button><button style="background:#ff5555;color:#fff;padding:6px 10px" onclick="logout()">Выйти</button></div></div>
 <div id="clist"></div><button id="set_btn" onclick="openSettings()">⚙️ Настройки</button></div>
@@ -88,7 +93,6 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 <div id="drawer"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#50fa7b">Инфо о сообщении</b><button style="background:#ff5555;color:#fff;padding:4px 9px" onclick="closeDrawer()">✕</button></div><div id="d_body" style="display:flex;flex-direction:column;gap:10px"></div></div>
 <div id="bar"><button style="background:#6272a4;color:#fff;padding:10px 12px" onclick="alert('функция пока-что не доступна, все еще в разработке...')">📎</button>
 <input type="text" id="txt" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div></div></div>
-
 <script>
 let u='',p='',peer='',profTarget='',contacts=[],profs={},aliases={},newAv='',lastHash='',timer=null,insp=false,accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
 const saveAccs=()=>localStorage.setItem('saved_accs',JSON.stringify(accs)),key=()=>'contacts_'+u.toLowerCase(),saveC=()=>localStorage.setItem(key(),JSON.stringify(contacts));
@@ -106,6 +110,22 @@ function makeAv(un,cls){
   let dv=document.createElement('div');dv.className=cls;dv.textContent=(getName(un)[0]||'?').toUpperCase();return dv;
 }
 function closeModal(id){document.getElementById(id).style.display='none'}
+function toggleDelMenu(){let dm=document.getElementById('del_menu');dm.style.display=(dm.style.display==='flex')?'none':'flex'}
+async function doDelete(mode){
+  if(!profTarget||profTarget===u)return;
+  let msg=(mode==='clear')?('Точно очистить всю переписку с '+getName(profTarget)+'?'):('Точно удалить контакт '+getName(profTarget)+' и всю переписку у ОБОИХ?');
+  if(!confirm(msg))return;
+  let res=await api({a:'del_chat',u:u,p:p,target:profTarget,mode:mode});
+  if(res.ok){
+    lastHash='';
+    if(mode==='remove'){
+      contacts=contacts.filter(x=>x!==profTarget);saveC();delete aliases[profTarget];
+      if(peer===profTarget){peer='';renderHdr();document.getElementById('chat').innerHTML=''}
+      drawC();
+    }else if(peer===profTarget){document.getElementById('chat').innerHTML=''}
+    closeModal('prof_overlay');
+  }
+}
 function openProfile(target){
   if(!target)return;profTarget=target;
   let b=document.getElementById('p_av_box');b.innerHTML='';b.appendChild(makeAv(target,'av-xl'));
@@ -114,20 +134,19 @@ function openProfile(target){
   document.getElementById('p_real').textContent=(target!==u && aliases[target] && aliases[target]!==pub)?('Имя в профиле: '+pub):'';
   document.getElementById('p_user').textContent='@'+target;
   document.getElementById('p_bio').textContent=getBio(target);
-  document.getElementById('rename_btn').style.display=(target!==u)?'block':'none';
+  let isOther=(target!==u);
+  document.getElementById('rename_btn').style.display=isOther?'block':'none';
+  document.getElementById('del_chat_btn').style.display=isOther?'block':'none';
+  document.getElementById('del_menu').style.display='none';
   document.getElementById('prof_overlay').style.display='flex';
 }
 async function renameCurrent(){
   if(!profTarget||profTarget===u)return;
   let cur=aliases[profTarget]||getPubName(profTarget);
   let nv=prompt('Как подписать контакт у себя? (Оставь пустым, чтобы вернуть имя из профиля):', cur);
-  if(nv===null)return;
-  nv=nv.trim();
+  if(nv===null)return;nv=nv.trim();
   let res=await api({a:'set_alias',u:u,p:p,target:profTarget,alias:nv});
-  if(res.ok){
-    if(nv)aliases[profTarget]=nv; else delete aliases[profTarget];
-    drawC();if(peer)renderHdr();openProfile(profTarget);
-  }
+  if(res.ok){if(nv)aliases[profTarget]=nv;else delete aliases[profTarget];drawC();if(peer)renderHdr();openProfile(profTarget)}
 }
 function openSettings(){
   newAv=getAv(u);document.getElementById('set_user').value='@'+u;document.getElementById('set_name').value=getPubName(u);
@@ -206,9 +225,7 @@ async function addC(){
   let found=res.user;if(res.prof)profs[found]=res.prof;
   let custom=prompt('Как подписать контакт у себя?', getName(found));
   if(custom!==null && custom.trim() && custom.trim()!==getPubName(found)){
-    let al=custom.trim();
-    await api({a:'set_alias',u:u,p:p,target:found,alias:al});
-    aliases[found]=al;
+    let al=custom.trim();await api({a:'set_alias',u:u,p:p,target:found,alias:al});aliases[found]=al;
   }
   if(!contacts.includes(found)){contacts.push(found);saveC();drawC()}openC(found);
 }
@@ -217,7 +234,9 @@ async function load(){
   if(!u)return;let res=await api({a:'sync',u:u,p:p,peer:peer,seen:!document.hidden});
   let oldProfs=JSON.stringify(profs);profs=res.profs||profs;let profChanged=(JSON.stringify(profs)!==oldProfs);
   if(res.aliases)aliases=res.aliases;
-  let ch=false;res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});
+  let ch=false;
+  if(res.removed){res.removed.forEach(rem=>{if(contacts.includes(rem)){contacts=contacts.filter(x=>x!==rem);ch=true}if(peer===rem){peer='';renderHdr();document.getElementById('chat').innerHTML=''}})}
+  res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});
   if(ch||profChanged){if(ch)saveC();renderMe();drawC();if(peer)renderHdr()}
   let h=JSON.stringify(res.msgs);if(!peer||h===lastHash)return;lastHash=h;let box=document.getElementById('chat');box.innerHTML='';let prev='';
   res.msgs.forEach(m=>{
@@ -240,50 +259,55 @@ def index():
 @app.route('/api', methods=['POST'])
 def api():
     try:
-        m = request.get_json(force=True); db, sha = load_db(); db.setdefault('profiles', {}); db.setdefault('aliases', {}); act = m.get('a'); u = m.get('u', ''); out = {'ok': False}
+        m = request.get_json(force=True); db, sha = load_db(); db.setdefault('profiles', {}); db.setdefault('aliases', {}); db.setdefault('removed', {}); act = m.get('a'); u = m.get('u', ''); out = {'ok': False}
         if act in ('login', 'reg'):
-            pw = h_pwd(m['p'])
-            match = next((k for k in db['users'] if k.lower() == u.lower()), None)
+            pw = h_pwd(m['p']); match = next((k for k in db['users'] if k.lower() == u.lower()), None)
             if act == 'login':
                 if not match: out = {'ok': False, 'info': 'Такого аккаунта не существует, проверьте правильно ли вы написали @юзернейм'}
-                elif db['users'][match] == pw:
-                    db['profiles'].setdefault(match, {'name': match, 'av': '', 'bio': ''})
-                    out = {'ok': True, 'user': match, 'profs': db['profiles'], 'aliases': db['aliases'].get(match, {})}
+                elif db['users'][match] == pw: db['profiles'].setdefault(match, {'name': match, 'av': '', 'bio': ''}); out = {'ok': True, 'user': match, 'profs': db['profiles'], 'aliases': db['aliases'].get(match, {})}
                 else: out = {'ok': False, 'info': 'Неверный пароль!'}
             elif act == 'reg':
                 if match: out = {'ok': False, 'info': 'Этот @юзернейм уже занят!'}
-                else:
-                    db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; save_db(db, sha)
-                    out = {'ok': True, 'user': u, 'profs': db['profiles'], 'aliases': {}}
+                else: db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; save_db(db, sha); out = {'ok': True, 'user': u, 'profs': db['profiles'], 'aliases': {}}
         elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
-            if act == 'set_prof':
-                db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', ''), 'bio': m.get('bio', '')[:140]}; save_db(db, sha); out = {'ok': True}
+            if act == 'set_prof': db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', ''), 'bio': m.get('bio', '')[:140]}; save_db(db, sha); out = {'ok': True}
             elif act == 'set_alias':
-                t = m.get('target', ''); al = m.get('alias', '')[:30]
-                user_al = db['aliases'].setdefault(u, {})
+                t = m.get('target', ''); al = m.get('alias', '')[:30]; user_al = db['aliases'].setdefault(u, {})
                 if al: user_al[t] = al
                 else: user_al.pop(t, None)
                 save_db(db, sha); out = {'ok': True}
             elif act == 'find':
-                t = m.get('target', '').lower()
-                found = next((k for k in db['users'] if k.lower() == t), None)
-                if found: out = {'ok': True, 'user': found, 'prof': db['profiles'].get(found, {'name': found, 'av': '', 'bio': ''})}
+                t = m.get('target', '').lower(); found = next((k for k in db['users'] if k.lower() == t), None)
+                if found:
+                    if found in db['removed'].get(u, []): db['removed'][u].remove(found); save_db(db, sha)
+                    out = {'ok': True, 'user': found, 'prof': db['profiles'].get(found, {'name': found, 'av': '', 'bio': ''})}
                 else: out = {'ok': False, 'info': 'Пользователь с таким @юзернеймом не найден'}
+            elif act == 'del_chat':
+                t = m.get('target', ''); mode = m.get('mode')
+                db['msgs'] = [x for x in db['msgs'] if not ((x[0]==u and x[1]==t) or (x[0]==t and x[1]==u))]
+                if mode == 'remove':
+                    db['aliases'].get(u, {}).pop(t, None); db['aliases'].get(t, {}).pop(u, None)
+                    if u not in db['removed'].setdefault(t, []): db['removed'][t].append(u)
+                save_db(db, sha); out = {'ok': True}
             elif act == 'send' and m.get('txt', '').strip():
-                db['msgs'].append([u, m['peer'], m['txt'].strip(), int(time.time()), 0]); save_db(db, sha); out = {'ok': True}
+                p = m['peer']
+                if p in db['removed'].get(u, []): db['removed'][u].remove(p)
+                if u in db['removed'].get(p, []): db['removed'][p].remove(u)
+                db['msgs'].append([u, p, m['txt'].strip(), int(time.time()), 0]); save_db(db, sha); out = {'ok': True}
             elif act == 'sync':
                 p = m.get('peer'); changed = False; now = int(time.time())
                 for x in db['msgs']:
                     if p and m.get('seen') and x[0] == p and x[1] == u:
                         if len(x) == 3: x.extend([0, now]); changed = True
                         elif len(x) >= 5 and not x[4]: x[4] = now; changed = True
+                rem_list = db['removed'].pop(u, [])
+                if rem_list: changed = True
                 if changed: save_db(db, sha)
                 msgs = [[x[0], x[2], x[3] if len(x)>3 else 0, x[4] if len(x)>4 else 0] for x in db['msgs'] if (x[0]==u and x[1]==p) or (x[0]==p and x[1]==u)] if p else []
                 peers = list({x[0] for x in db['msgs'] if x[1]==u} | {x[1] for x in db['msgs'] if x[0]==u})
-                out = {'ok': True, 'msgs': msgs, 'peers': peers, 'profs': db['profiles'], 'aliases': db['aliases'].get(u, {})}
+                out = {'ok': True, 'msgs': msgs, 'peers': peers, 'profs': db['profiles'], 'aliases': db['aliases'].get(u, {}), 'removed': rem_list}
         return jsonify(out)
     except Exception as e:
         return jsonify({'ok': False, 'info': str(e)})
-
-if __name__ == '__main__':
+        if globals()[chr(95)*2 + 'name' + chr(95)*2] == chr(95)*2 + 'main' + chr(95)*2:
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 10000)))

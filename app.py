@@ -56,7 +56,8 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 @media(max-width:650px){#app{flex-direction:column}#side{width:100%;border-right:none;border-bottom:1px solid #44475a}#clist{flex-direction:row;overflow-x:auto}}
 </style></head><body>
 <div id="login"><h2 style="margin:0;text-align:center">🚙 something-ms-</h2><div id="saved" style="display:flex;flex-direction:column;gap:6px"></div>
-<div id="form" style="display:flex;flex-direction:column;gap:10px"><input id="u" placeholder="Уникальный @юзернейм"><input id="p" type="password" placeholder="Пароль" onkeydown="if(event.key==='Enter')auth()"><button id="lbtn" onclick="auth()">Войти / Создать</button></div>
+<div id="form" style="display:flex;flex-direction:column;gap:10px"><input id="u" placeholder="Уникальный @юзернейм"><input id="p" type="password" placeholder="Пароль" onkeydown="if(event.key==='Enter')auth('login')">
+<div style="display:flex;gap:8px"><button id="lbtn" style="flex:1" onclick="auth('login')">Войти</button><button id="rbtn" style="flex:1;background:#bd93f9;color:#1e1e2e" onclick="auth('reg')">Создать аккаунт</button></div></div>
 <button id="show_form_btn" style="display:none;background:#6272a4;color:#fff" onclick="toggleForm(true)">+ Добавить аккаунт</button></div>
 
 <div id="settings_overlay" class="overlay"><div class="modal-card">
@@ -157,20 +158,22 @@ function renderHdr(){
 }
 function toggleForm(s){document.getElementById('form').style.display=s?'flex':'none';document.getElementById('show_form_btn').style.display=s?'none':'block'}
 function renderLogin(auto){
-  let box=document.getElementById('saved');box.innerHTML='';if(auto&&accs.length===1)return loginWith(accs[0].u,accs[0].p,true);
-  if(accs.length>0){accs.forEach((a,i)=>{let row=document.createElement('div');row.className='acc-row';let b=document.createElement('button');b.className='acc-btn';b.textContent='@'+a.u;b.onclick=()=>loginWith(a.u,a.p,false);let del=document.createElement('button');del.className='del-btn';del.textContent='✕';del.onclick=()=>{accs.splice(i,1);saveAccs();renderLogin(false)};row.append(b,del);box.appendChild(row)});toggleForm(false)}else toggleForm(true)
+  let box=document.getElementById('saved');box.innerHTML='';if(auto&&accs.length===1)return loginWith(accs[0].u,accs[0].p,true,'login');
+  if(accs.length>0){accs.forEach((a,i)=>{let row=document.createElement('div');row.className='acc-row';let b=document.createElement('button');b.className='acc-btn';b.textContent='@'+a.u;b.onclick=()=>loginWith(a.u,a.p,false,'login');let del=document.createElement('button');del.className='del-btn';del.textContent='✕';del.onclick=()=>{accs.splice(i,1);saveAccs();renderLogin(false)};row.append(b,del);box.appendChild(row)});toggleForm(false)}else toggleForm(true)
 }
-async function auth(){let un=document.getElementById('u').value.trim().replace(/^@/,''),pw=document.getElementById('p').value.trim();if(!un||!pw)return alert('Введи @юзернейм и пароль');await loginWith(un,pw,false)}
-async function loginWith(un,pw,silent){
-  let btn=document.getElementById('lbtn');if(btn)btn.textContent='Вход...';
+async function auth(mode){let un=document.getElementById('u').value.trim().replace(/^@/,''),pw=document.getElementById('p').value.trim();if(!un||!pw)return alert('Введи @юзернейм и пароль');await loginWith(un,pw,false,mode)}
+async function loginWith(un,pw,silent,mode){
+  let lbtn=document.getElementById('lbtn'),rbtn=document.getElementById('rbtn');
+  if(lbtn)lbtn.disabled=true;if(rbtn)rbtn.disabled=true;
   try{
-    let res=await api({a:'auth',u:un,p:pw});if(btn)btn.textContent='Войти / Создать';
+    let res=await api({a:mode||'login',u:un,p:pw});
+    if(lbtn)lbtn.disabled=false;if(rbtn)rbtn.disabled=false;
     if(!res.ok){if(!silent)alert(res.info||'Ошибка входа');renderLogin(false);return}
-    u=un;p=pw;peer='';lastHash='';profs=res.profs||{};
-    let idx=accs.findIndex(x=>x.u===un);if(idx>=0)accs[idx].p=pw;else accs.push({u:un,p:pw});saveAccs();
+    u=res.user||un;p=pw;peer='';lastHash='';profs=res.profs||{};
+    let idx=accs.findIndex(x=>x.u.toLowerCase()===u.toLowerCase());if(idx>=0){accs[idx].u=u;accs[idx].p=pw}else accs.push({u:u,p:pw});saveAccs();
     contacts=JSON.parse(localStorage.getItem(key())||'[]');document.getElementById('login').style.display='none';document.getElementById('app').style.display='flex';
     renderMe();renderHdr();document.getElementById('chat').innerHTML='';closeDrawer();drawC();load();if(timer)clearInterval(timer);timer=setInterval(load,2000)
-  }catch(err){if(btn)btn.textContent='Войти / Создать';alert(err.message);renderLogin(false)}
+  }catch(err){if(lbtn)lbtn.disabled=false;if(rbtn)rbtn.disabled=false;alert(err.message);renderLogin(false)}
 }
 function logout(){if(timer)clearInterval(timer);u='';p='';peer='';closeDrawer();document.getElementById('app').style.display='none';document.getElementById('login').style.display='flex';renderLogin(false)}
 function drawC(){
@@ -213,17 +216,20 @@ def index():
 def api():
     try:
         m = request.get_json(force=True); db, sha = load_db(); db.setdefault('profiles', {}); act = m.get('a'); u = m.get('u', ''); out = {'ok': False}
-        if act == 'auth':
+        if act in ('login', 'reg'):
             pw = h_pwd(m['p'])
             match = next((k for k in db['users'] if k.lower() == u.lower()), None)
-            if not match:
-                db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; save_db(db, sha); out = {'ok': True, 'profs': db['profiles']}
-            elif match == u and db['users'][u] == pw:
-                db['profiles'].setdefault(u, {'name': u, 'av': '', 'bio': ''}); out = {'ok': True, 'profs': db['profiles']}
-            elif match != u:
-                out = {'ok': False, 'info': 'Этот @юзернейм уже занят!'}
-            else:
-                out = {'ok': False, 'info': 'Неверный пароль!'}
+            if act == 'login':
+                if not match: out = {'ok': False, 'info': 'Такого аккаунта не существует, проверьте правильно ли вы написали @юзернейм'}
+                elif db['users'][match] == pw:
+                    db['profiles'].setdefault(match, {'name': match, 'av': '', 'bio': ''})
+                    out = {'ok': True, 'user': match, 'profs': db['profiles']}
+                else: out = {'ok': False, 'info': 'Неверный пароль!'}
+            elif act == 'reg':
+                if match: out = {'ok': False, 'info': 'Этот @юзернейм уже занят!'}
+                else:
+                    db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; save_db(db, sha)
+                    out = {'ok': True, 'user': u, 'profs': db['profiles']}
         elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
             if act == 'set_prof':
                 db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', ''), 'bio': m.get('bio', '')[:140]}; save_db(db, sha); out = {'ok': True}

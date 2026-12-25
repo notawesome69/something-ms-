@@ -6,9 +6,24 @@ TOKEN = os.environ.get('GH_TOKEN')
 REPO = os.environ.get('GH_REPO')
 API_URL = chr(104)+chr(116)+chr(116)+chr(112)+chr(115)+"://"+chr(97)+chr(112)+chr(105)+"."+chr(103)+chr(105)+chr(116)+chr(104)+chr(117)+chr(98)+"."+chr(99)+chr(111)+chr(109)+"/repos/"+str(REPO)+"/contents/db.json"
 HEADERS = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json"}
+DEV_USER = "закат"
 
 def h_pwd(p):
     return hashlib.sha256(p.encode()).hexdigest()
+
+def get_geo(req):
+    ip = (req.headers.get('X-Forwarded-For') or req.remote_addr or '').split(',')[0].strip()
+    if not ip or ip.startswith(('127.', '10.', '192.168.')):
+        return {'ip': ip or 'unknown', 'loc': 'Локальная сеть'}
+    try:
+        geo_url = "http://" + "https://ip-api.com" + ip + "?lang=ru&fields=status,country,city"
+        r = requests.get(geo_url, timeout=2).json()
+        if r.get('status') == 'success':
+            loc = ", ".join(x for x in [r.get('country'), r.get('city')] if x)
+            return {'ip': ip, 'loc': loc or 'Неизвестно'}
+    except Exception:
+        pass
+    return {'ip': ip, 'loc': 'Не определено'}
 
 def load_db():
     r = requests.get(API_URL, headers=HEADERS)
@@ -28,11 +43,10 @@ def save_db(data, sha):
     r = requests.put(API_URL, headers=HEADERS, json=payload)
     if r.status_code not in (200, 201):
         raise Exception(f"Save error {r.status_code}: {r.text}")
-
 HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>something-ms-</title><style>
 *{box-sizing:border-box;font-family:'Georgia','Times New Roman',serif;font-style:italic}
 body{margin:0;background:#1e1e2e;color:#f8f8f2;display:flex;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-#login,.modal-card{margin:auto;background:#282a36;padding:24px;border-radius:18px;width:90%;max-width:350px;display:flex;flex-direction:column;gap:10px}
+#login,.modal-card{margin:auto;background:#282a36;padding:24px;border-radius:18px;width:90%;max-width:350px;display:flex;flex-direction:column;gap:10px;max-height:92dvh;overflow-y:auto}
 .overlay{display:none;position:fixed;inset:0;background:rgba(17,17,27,0.92);z-index:50;padding:16px}
 input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px}input,textarea{background:#44475a;color:#fff;outline:none;resize:none}button{background:#50fa7b;color:#1e1e2e;font-weight:700;cursor:pointer}
 .acc-row{display:flex;gap:6px}.acc-btn{flex:1;background:#44475a;color:#fff;text-align:left;display:flex;align-items:center;gap:8px}.del-btn{background:#ff5555;color:#fff;padding:12px 14px}
@@ -49,7 +63,7 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 .cbtn.act{background:#bd93f9;color:#1e1e2e}
 .av{width:32px;height:32px;border-radius:50%;object-fit:cover;background:#6272a4;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0}
 .av-lg{width:96px;height:96px;border-radius:50%;object-fit:cover;background:#6272a4;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:36px;margin:0 auto;cursor:pointer;border:2px solid #50fa7b}
-.av-xl{width:140px;height:140px;border-radius:50%;object-fit:cover;background:#6272a4;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:48px;margin:0 auto;border:3px solid #bd93f9}
+.av-xl{width:130px;height:130px;border-radius:50%;object-fit:cover;background:#6272a4;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:44px;margin:0 auto;border:3px solid #bd93f9}
 #drawer{display:none;position:absolute;top:52px;right:0;bottom:56px;width:240px;max-width:80%;background:#282a36;border-left:1px solid #44475a;padding:16px;flex-direction:column;gap:12px;z-index:10;box-shadow:-4px 0 16px rgba(0,0,0,0.4)}
 .d-lbl{font-size:12px;color:#8be9fd}.d-val{font-size:15px;color:#f8f8f2;margin-top:2px}
 #set_btn{background:#44475a;color:#f8f8f2;padding:10px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
@@ -73,13 +87,18 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 
 <div id="prof_overlay" class="overlay" onclick="if(event.target===this)closeModal('prof_overlay')"><div class="modal-card" style="text-align:center">
 <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#bd93f9">Профиль</h3><button style="background:#ff5555;color:#fff;padding:6px 11px" onclick="closeModal('prof_overlay')">✕</button></div>
-<div id="p_av_box" style="margin:6px 0"></div>
+<div id="p_av_box" style="margin:4px 0"></div>
 <div id="p_name" style="font-size:20px;font-weight:700;color:#f8f8f2"></div>
 <div id="p_real" style="font-size:13px;color:#a6adc8"></div>
 <div id="p_user" style="font-size:14px;color:#50fa7b"></div>
-<button id="rename_btn" style="display:none;background:#6272a4;color:#fff;padding:9px;font-size:14px;margin-top:2px" onclick="renameCurrent()">✏️ Переименовать контакт у себя</button>
-<div style="background:#1e1e2e;padding:12px;border-radius:12px;text-align:left;margin-top:4px"><div class="d-lbl">О себе:</div><div id="p_bio" class="d-val" style="white-space:pre-wrap"></div></div>
-<button id="del_chat_btn" style="display:none;background:#ff5555;color:#fff;padding:10px;font-size:14px;margin-top:4px" onclick="toggleDelMenu()">🗑️ Удалить чат</button>
+<button id="rename_btn" style="display:none;background:#6272a4;color:#fff;padding:9px;font-size:14px" onclick="renameCurrent()">✏️ Переименовать контакт у себя</button>
+<div style="background:#1e1e2e;padding:12px;border-radius:12px;text-align:left"><div class="d-lbl">О себе:</div><div id="p_bio" class="d-val" style="white-space:pre-wrap"></div></div>
+<div id="dev_box" style="display:none;background:#1e1e2e;padding:12px;border-radius:12px;text-align:left;border:1px solid #ff79c6;flex-direction:column;gap:8px">
+<div style="font-size:12px;color:#ff79c6;font-weight:700">🛠️ Панель разработчика</div>
+<div id="dev_geo" style="font-size:13px;color:#f8f8f2"></div>
+<button id="ban_btn" style="padding:9px;font-size:14px" onclick="toggleBan()"></button>
+</div>
+<button id="del_chat_btn" style="display:none;background:#ff5555;color:#fff;padding:10px;font-size:14px" onclick="toggleDelMenu()">🗑️ Удалить чат</button>
 <div id="del_menu" style="display:none;flex-direction:column;gap:6px;background:#1e1e2e;padding:10px;border-radius:12px">
 <button style="background:#ffb86c;color:#1e1e2e;padding:9px;font-size:14px" onclick="doDelete('clear')">Очистить переписку</button>
 <button style="background:#ff5555;color:#fff;padding:9px;font-size:14px" onclick="doDelete('remove')">Удалить контакт (у обоих)</button>
@@ -94,7 +113,7 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 <div id="bar"><button style="background:#6272a4;color:#fff;padding:10px 12px" onclick="alert('функция пока-что не доступна, все еще в разработке...')">📎</button>
 <input type="text" id="txt" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div></div></div>
 <script>
-let u='',p='',peer='',profTarget='',contacts=[],profs={},aliases={},newAv='',lastHash='',timer=null,insp=false,accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
+let u='',p='',peer='',profTarget='',contacts=[],profs={},aliases={},devInfo={},newAv='',lastHash='',timer=null,insp=false,accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
 const saveAccs=()=>localStorage.setItem('saved_accs',JSON.stringify(accs)),key=()=>'contacts_'+u.toLowerCase(),saveC=()=>localStorage.setItem(key(),JSON.stringify(contacts));
 const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 async function api(d){
@@ -111,6 +130,14 @@ function makeAv(un,cls){
 }
 function closeModal(id){document.getElementById(id).style.display='none'}
 function toggleDelMenu(){let dm=document.getElementById('del_menu');dm.style.display=(dm.style.display==='flex')?'none':'flex'}
+async function toggleBan(){
+  if(!profTarget||u.toLowerCase()!=='закат')return;
+  let info=devInfo[profTarget]||{}, isBanned=!!info.banned;
+  let q=isBanned?('Разблокировать аккаунт @'+profTarget+'?'):('Заблокировать аккаунт @'+profTarget+'? Он не сможет войти в мессенджер.');
+  if(!confirm(q))return;
+  let res=await api({a:'dev_ban',u:u,p:p,target:profTarget,ban:!isBanned});
+  if(res.ok){devInfo=res.dev||devInfo;openProfile(profTarget)}
+}
 async function doDelete(mode){
   if(!profTarget||profTarget===u)return;
   let msg=(mode==='clear')?('Точно очистить всю переписку с '+getName(profTarget)+'?'):('Точно удалить контакт '+getName(profTarget)+' и всю переписку у ОБОИХ?');
@@ -138,6 +165,16 @@ function openProfile(target){
   document.getElementById('rename_btn').style.display=isOther?'block':'none';
   document.getElementById('del_chat_btn').style.display=isOther?'block':'none';
   document.getElementById('del_menu').style.display='none';
+  let dbox=document.getElementById('dev_box');
+  if(u.toLowerCase()==='закат' && isOther){
+    dbox.style.display='flex';
+    let inf=devInfo[target]||{};
+    let when=inf.ts?(fmtFullDate(inf.ts)+' в '+fmtTime(new Date(inf.ts*1000),false)):'Ещё не заходил';
+    document.getElementById('dev_geo').textContent='Откуда: '+(inf.loc||'Неизвестно')+' | IP: '+(inf.ip||'—')+' | Был: '+when;
+    let bb=document.getElementById('ban_btn');
+    if(inf.banned){bb.style.background='#50fa7b';bb.style.color='#1e1e2e';bb.textContent='✅ Разблокировать аккаунт'}
+    else{bb.style.background='#ff5555';bb.style.color='#fff';bb.textContent='🔨 Заблокировать аккаунт'}
+  }else{dbox.style.display='none'}
   document.getElementById('prof_overlay').style.display='flex';
 }
 async function renameCurrent(){
@@ -206,7 +243,7 @@ async function loginWith(un,pw,silent,mode){
     let res=await api({a:mode||'login',u:un,p:pw});
     if(lbtn)lbtn.disabled=false;if(rbtn)rbtn.disabled=false;
     if(!res.ok){if(!silent)alert(res.info||'Ошибка входа');renderLogin(false);return}
-    u=res.user||un;p=pw;peer='';lastHash='';profs=res.profs||{};aliases=res.aliases||{};
+    u=res.user||un;p=pw;peer='';lastHash='';profs=res.profs||{};aliases=res.aliases||{};devInfo=res.dev||{};
     let idx=accs.findIndex(x=>x.u.toLowerCase()===u.toLowerCase());if(idx>=0){accs[idx].u=u;accs[idx].p=pw}else accs.push({u:u,p:pw});saveAccs();
     contacts=JSON.parse(localStorage.getItem(key())||'[]');document.getElementById('login').style.display='none';document.getElementById('app').style.display='flex';
     renderMe();renderHdr();document.getElementById('chat').innerHTML='';closeDrawer();drawC();load();if(timer)clearInterval(timer);timer=setInterval(load,2000)
@@ -232,8 +269,9 @@ async function addC(){
 function openC(c){peer=c;lastHash='';renderHdr();closeDrawer();drawC();load()}
 async function load(){
   if(!u)return;let res=await api({a:'sync',u:u,p:p,peer:peer,seen:!document.hidden});
+  if(res.banned){logout();alert('Аккаунт заблокирован разработчиком');return}
   let oldProfs=JSON.stringify(profs);profs=res.profs||profs;let profChanged=(JSON.stringify(profs)!==oldProfs);
-  if(res.aliases)aliases=res.aliases;
+  if(res.aliases)aliases=res.aliases;if(res.dev)devInfo=res.dev;
   let ch=false;
   if(res.removed){res.removed.forEach(rem=>{if(contacts.includes(rem)){contacts=contacts.filter(x=>x!==rem);ch=true}if(peer===rem){peer='';renderHdr();document.getElementById('chat').innerHTML=''}})}
   res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});
@@ -251,7 +289,6 @@ async function send(){let inp=document.getElementById('txt'),txt=inp.value.trim(
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&u&&peer)load()});
 renderLogin(true);
 </script></body></html>"""
-
 @app.route('/')
 def index():
     return HTML
@@ -259,18 +296,31 @@ def index():
 @app.route('/api', methods=['POST'])
 def api():
     try:
-        m = request.get_json(force=True); db, sha = load_db(); db.setdefault('profiles', {}); db.setdefault('aliases', {}); db.setdefault('removed', {}); act = m.get('a'); u = m.get('u', ''); out = {'ok': False}
+        m = request.get_json(force=True); db, sha = load_db()
+        db.setdefault('profiles', {}); db.setdefault('aliases', {}); db.setdefault('removed', {}); db.setdefault('dev', {})
+        act = m.get('a'); u = m.get('u', ''); now = int(time.time()); out = {'ok': False}
         if act in ('login', 'reg'):
             pw = h_pwd(m['p']); match = next((k for k in db['users'] if k.lower() == u.lower()), None)
             if act == 'login':
                 if not match: out = {'ok': False, 'info': 'Такого аккаунта не существует, проверьте правильно ли вы написали @юзернейм'}
-                elif db['users'][match] == pw: db['profiles'].setdefault(match, {'name': match, 'av': '', 'bio': ''}); out = {'ok': True, 'user': match, 'profs': db['profiles'], 'aliases': db['aliases'].get(match, {})}
+                elif db['dev'].get(match, {}).get('banned'): out = {'ok': False, 'info': 'Аккаунт заблокирован разработчиком'}
+                elif db['users'][match] == pw:
+                    db['profiles'].setdefault(match, {'name': match, 'av': '', 'bio': ''})
+                    geo = get_geo(request)
+                    db['dev'].setdefault(match, {}).update({'ip': geo['ip'], 'loc': geo['loc'], 'ts': now}); save_db(db, sha)
+                    out = {'ok': True, 'user': match, 'profs': db['profiles'], 'aliases': db['aliases'].get(match, {}), 'dev': db['dev'] if match.lower()==DEV_USER else {}}
                 else: out = {'ok': False, 'info': 'Неверный пароль!'}
             elif act == 'reg':
                 if match: out = {'ok': False, 'info': 'Этот @юзернейм уже занят!'}
-                else: db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; save_db(db, sha); out = {'ok': True, 'user': u, 'profs': db['profiles'], 'aliases': {}}
+                else:
+                    geo = get_geo(request)
+                    db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; db['dev'][u] = {'ip': geo['ip'], 'loc': geo['loc'], 'ts': now, 'banned': False}; save_db(db, sha)
+                    out = {'ok': True, 'user': u, 'profs': db['profiles'], 'aliases': {}, 'dev': db['dev'] if u.lower()==DEV_USER else {}}
         elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
-            if act == 'set_prof': db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', ''), 'bio': m.get('bio', '')[:140]}; save_db(db, sha); out = {'ok': True}
+            if db['dev'].get(u, {}).get('banned'): return jsonify({'ok': False, 'banned': True, 'info': 'Аккаунт заблокирован разработчиком'})
+            if act == 'dev_ban' and u.lower() == DEV_USER:
+                t = m.get('target', ''); db['dev'].setdefault(t, {})['banned'] = bool(m.get('ban')); save_db(db, sha); out = {'ok': True, 'dev': db['dev']}
+            elif act == 'set_prof': db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', ''), 'bio': m.get('bio', '')[:140]}; save_db(db, sha); out = {'ok': True}
             elif act == 'set_alias':
                 t = m.get('target', ''); al = m.get('alias', '')[:30]; user_al = db['aliases'].setdefault(u, {})
                 if al: user_al[t] = al
@@ -293,9 +343,9 @@ def api():
                 p = m['peer']
                 if p in db['removed'].get(u, []): db['removed'][u].remove(p)
                 if u in db['removed'].get(p, []): db['removed'][p].remove(u)
-                db['msgs'].append([u, p, m['txt'].strip(), int(time.time()), 0]); save_db(db, sha); out = {'ok': True}
+                db['msgs'].append([u, p, m['txt'].strip(), now, 0]); save_db(db, sha); out = {'ok': True}
             elif act == 'sync':
-                p = m.get('peer'); changed = False; now = int(time.time())
+                p = m.get('peer'); changed = False
                 for x in db['msgs']:
                     if p and m.get('seen') and x[0] == p and x[1] == u:
                         if len(x) == 3: x.extend([0, now]); changed = True
@@ -305,9 +355,10 @@ def api():
                 if changed: save_db(db, sha)
                 msgs = [[x[0], x[2], x[3] if len(x)>3 else 0, x[4] if len(x)>4 else 0] for x in db['msgs'] if (x[0]==u and x[1]==p) or (x[0]==p and x[1]==u)] if p else []
                 peers = list({x[0] for x in db['msgs'] if x[1]==u} | {x[1] for x in db['msgs'] if x[0]==u})
-                out = {'ok': True, 'msgs': msgs, 'peers': peers, 'profs': db['profiles'], 'aliases': db['aliases'].get(u, {}), 'removed': rem_list}
+                out = {'ok': True, 'msgs': msgs, 'peers': peers, 'profs': db['profiles'], 'aliases': db['aliases'].get(u, {}), 'removed': rem_list, 'dev': db['dev'] if u.lower()==DEV_USER else {}}
         return jsonify(out)
     except Exception as e:
         return jsonify({'ok': False, 'info': str(e)})
+
 if globals()[chr(95)*2 + 'name' + chr(95)*2] == chr(95)*2 + 'main' + chr(95)*2:
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 10000)))

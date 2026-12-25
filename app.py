@@ -29,16 +29,17 @@ def save_db(data, sha):
     if r.status_code not in (200, 201):
         raise Exception(f"Save error {r.status_code}: {r.text}")
 
-HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Мой Мессенджер</title><style>
+HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>something-ms-</title><style>
 *{box-sizing:border-box;font-family:'Georgia','Times New Roman',serif;font-style:italic}
 body{margin:0;background:#1e1e2e;color:#f8f8f2;display:flex;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-#login,#settings_modal{margin:auto;background:#282a36;padding:24px;border-radius:18px;width:90%;max-width:340px;display:flex;flex-direction:column;gap:10px}
-#settings_overlay{display:none;position:fixed;inset:0;background:rgba(17,17,27,0.92);z-index:50;padding:16px}
-input,button{padding:12px;border-radius:12px;border:none;font-size:16px}input{background:#44475a;color:#fff;outline:none}button{background:#50fa7b;color:#1e1e2e;font-weight:700;cursor:pointer}
+#login,.modal-card{margin:auto;background:#282a36;padding:24px;border-radius:18px;width:90%;max-width:350px;display:flex;flex-direction:column;gap:10px}
+.overlay{display:none;position:fixed;inset:0;background:rgba(17,17,27,0.92);z-index:50;padding:16px}
+input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px}input,textarea{background:#44475a;color:#fff;outline:none;resize:none}button{background:#50fa7b;color:#1e1e2e;font-weight:700;cursor:pointer}
 .acc-row{display:flex;gap:6px}.acc-btn{flex:1;background:#44475a;color:#fff;text-align:left;display:flex;align-items:center;gap:8px}.del-btn{background:#ff5555;color:#fff;padding:12px 14px}
 #app{display:none;width:100%;height:100%;flex-direction:row}#side{width:230px;background:#282a36;padding:10px;display:flex;flex-direction:column;gap:8px;border-right:1px solid #44475a}
 #clist{flex:1;display:flex;flex-direction:column;gap:6px;overflow-y:auto}#main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
 #hdr{background:#282a36;padding:10px 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #44475a}
+#hdr_box{display:flex;align-items:center;gap:9px;min-width:0}#hdr_box.clk{cursor:pointer}
 #info_btn{background:#44475a;color:#fff;padding:6px 12px;font-size:15px}#info_btn.on{background:#50fa7b;color:#1e1e2e}
 #chat{flex:1;padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
 .date-sep{align-self:center;color:#a6adc8;font-size:13px;margin:8px 0 4px}.msg{background:#44475a;padding:9px 13px;border-radius:16px;max-width:82%;word-wrap:break-word;font-size:15px;align-self:flex-start}
@@ -47,32 +48,40 @@ input,button{padding:12px;border-radius:12px;border:none;font-size:16px}input{ba
 .cbtn{background:#44475a;color:#fff;text-align:left;padding:8px 10px;white-space:nowrap;display:flex;align-items:center;gap:9px;border-radius:12px}
 .cbtn.act{background:#bd93f9;color:#1e1e2e}
 .av{width:32px;height:32px;border-radius:50%;object-fit:cover;background:#6272a4;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0}
-.av-lg{width:84px;height:84px;border-radius:50%;object-fit:cover;background:#6272a4;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:32px;margin:0 auto;cursor:pointer;border:2px solid #50fa7b}
+.av-lg{width:96px;height:96px;border-radius:50%;object-fit:cover;background:#6272a4;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:36px;margin:0 auto;cursor:pointer;border:2px solid #50fa7b}
+.av-xl{width:140px;height:140px;border-radius:50%;object-fit:cover;background:#6272a4;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:48px;margin:0 auto;border:3px solid #bd93f9}
 #drawer{display:none;position:absolute;top:52px;right:0;bottom:56px;width:240px;max-width:80%;background:#282a36;border-left:1px solid #44475a;padding:16px;flex-direction:column;gap:12px;z-index:10;box-shadow:-4px 0 16px rgba(0,0,0,0.4)}
 .d-lbl{font-size:12px;color:#8be9fd}.d-val{font-size:15px;color:#f8f8f2;margin-top:2px}
 #set_btn{background:#44475a;color:#f8f8f2;padding:10px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
 @media(max-width:650px){#app{flex-direction:column}#side{width:100%;border-right:none;border-bottom:1px solid #44475a}#clist{flex-direction:row;overflow-x:auto}}
 </style></head><body>
-<div id="login"><h2 style="margin:0;text-align:center">🚙 Мой Мессенджер</h2><div id="saved" style="display:flex;flex-direction:column;gap:6px"></div>
+<div id="login"><h2 style="margin:0;text-align:center">🚙 something-ms-</h2><div id="saved" style="display:flex;flex-direction:column;gap:6px"></div>
 <div id="form" style="display:flex;flex-direction:column;gap:10px"><input id="u" placeholder="Уникальный @юзернейм"><input id="p" type="password" placeholder="Пароль" onkeydown="if(event.key==='Enter')auth()"><button id="lbtn" onclick="auth()">Войти / Создать</button></div>
 <button id="show_form_btn" style="display:none;background:#6272a4;color:#fff" onclick="toggleForm(true)">+ Добавить аккаунт</button></div>
 
-<div id="settings_overlay"><div id="settings_modal">
-<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#50fa7b">⚙️ Настройки профиля</h3><button style="background:#ff5555;color:#fff;padding:6px 11px" onclick="closeSettings()">✕</button></div>
+<div id="settings_overlay" class="overlay"><div class="modal-card">
+<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#50fa7b">⚙️ Настройки профиля</h3><button style="background:#ff5555;color:#fff;padding:6px 11px" onclick="closeModal('settings_overlay')">✕</button></div>
 <input type="file" id="av_inp" accept="image/*" style="display:none" onchange="pickAvatar(this)">
 <div id="set_av_box" onclick="document.getElementById('av_inp').click()" title="Нажми, чтобы сменить фото"></div>
-<div style="text-align:center;font-size:13px;color:#a6adc8">Нажми на фото, чтобы изменить аватарку</div>
-<div style="font-size:13px;color:#8be9fd">Твой @юзернейм (нельзя изменить):</div>
-<input id="set_user" disabled style="opacity:0.6">
-<div style="font-size:13px;color:#8be9fd">Отображаемое имя:</div>
-<input id="set_name" placeholder="Введи красивое имя">
+<div style="text-align:center;font-size:12px;color:#a6adc8">Нажми на фото, чтобы изменить аватарку</div>
+<div style="font-size:12px;color:#8be9fd">Твой @юзернейм:</div><input id="set_user" disabled style="opacity:0.6">
+<div style="font-size:12px;color:#8be9fd">Отображаемое имя:</div><input id="set_name" placeholder="Введи красивое имя">
+<div style="font-size:12px;color:#8be9fd">Описание профиля:</div><textarea id="set_bio" rows="2" maxlength="140" placeholder="Пару слов о себе..."></textarea>
 <button onclick="saveProfile()">Сохранить изменения</button>
 </div></div>
 
-<div id="app"><div id="side"><div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><div id="me_box" style="display:flex;align-items:center;gap:6px;overflow:hidden"></div>
+<div id="prof_overlay" class="overlay" onclick="if(event.target===this)closeModal('prof_overlay')"><div class="modal-card" style="text-align:center">
+<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#bd93f9">Профиль</h3><button style="background:#ff5555;color:#fff;padding:6px 11px" onclick="closeModal('prof_overlay')">✕</button></div>
+<div id="p_av_box" style="margin:6px 0"></div>
+<div id="p_name" style="font-size:20px;font-weight:700;color:#f8f8f2"></div>
+<div id="p_user" style="font-size:14px;color:#50fa7b"></div>
+<div style="background:#1e1e2e;padding:12px;border-radius:12px;text-align:left;margin-top:4px"><div class="d-lbl">О себе:</div><div id="p_bio" class="d-val" style="white-space:pre-wrap"></div></div>
+</div></div>
+
+<div id="app"><div id="side"><div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><div id="me_box" style="display:flex;align-items:center;gap:6px;overflow:hidden;cursor:pointer" onclick="openProfile(u)"></div>
 <div style="display:flex;gap:4px"><button style="background:#6272a4;color:#fff;padding:6px 10px" onclick="addC()" title="Найти по @юзернейму">+</button><button style="background:#ff5555;color:#fff;padding:6px 10px" onclick="logout()">Выйти</button></div></div>
 <div id="clist"></div><button id="set_btn" onclick="openSettings()">⚙️ Настройки</button></div>
-<div id="main"><div id="hdr"><div id="hdr_box" style="display:flex;align-items:center;gap:8px"><span>Выбери контакт</span></div><button id="info_btn" onclick="toggleInsp()">ⓘ</button></div><div id="chat"></div>
+<div id="main"><div id="hdr"><div id="hdr_box" onclick="if(peer)openProfile(peer)"><span>Выбери контакт</span></div><button id="info_btn" onclick="toggleInsp()">ⓘ</button></div><div id="chat"></div>
 <div id="drawer"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#50fa7b">Инфо о сообщении</b><button style="background:#ff5555;color:#fff;padding:4px 9px" onclick="closeDrawer()">✕</button></div><div id="d_body" style="display:flex;flex-direction:column;gap:10px"></div></div>
 <div id="bar"><button style="background:#6272a4;color:#fff;padding:10px 12px" onclick="alert('функция пока-что не доступна, все еще в разработке...')">📎</button>
 <input type="text" id="txt" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div></div></div>
@@ -87,10 +96,40 @@ async function api(d){
 }
 const getName=un=>(profs[un]&&profs[un].name)?profs[un].name:un;
 const getAv=un=>(profs[un]&&profs[un].av)?profs[un].av:'';
+const getBio=un=>(profs[un]&&profs[un].bio)?profs[un].bio:'Описание пока не добавлено';
 function makeAv(un,cls){
-  let src=getAv(un);
-  if(src){let im=document.createElement('img');im.className=cls;im.src=src;return im}
+  let src=getAv(un);if(src){let im=document.createElement('img');im.className=cls;im.src=src;return im}
   let dv=document.createElement('div');dv.className=cls;dv.textContent=(getName(un)[0]||'?').toUpperCase();return dv;
+}
+function closeModal(id){document.getElementById(id).style.display='none'}
+function openProfile(target){
+  if(!target)return;
+  let b=document.getElementById('p_av_box');b.innerHTML='';b.appendChild(makeAv(target,'av-xl'));
+  document.getElementById('p_name').textContent=getName(target);
+  document.getElementById('p_user').textContent='@'+target;
+  document.getElementById('p_bio').textContent=getBio(target);
+  document.getElementById('prof_overlay').style.display='flex';
+}
+function openSettings(){
+  newAv=getAv(u);document.getElementById('set_user').value='@'+u;document.getElementById('set_name').value=getName(u);
+  document.getElementById('set_bio').value=(profs[u]&&profs[u].bio)?profs[u].bio:'';
+  let box=document.getElementById('set_av_box');box.innerHTML='';box.appendChild(makeAv(u,'av-lg'));
+  document.getElementById('settings_overlay').style.display='flex';
+}
+function pickAvatar(inp){
+  let f=inp.files[0];inp.value='';if(!f)return;
+  let rd=new FileReader();rd.onload=e=>{let img=new Image();img.onload=()=>{
+    let c=document.createElement('canvas');c.width=240;c.height=240;
+    let s=Math.min(img.width,img.height),sx=(img.width-s)/2,sy=(img.height-s)/2;
+    c.getContext('2d').drawImage(img,sx,sy,s,s,0,0,240,240);
+    newAv=c.toDataURL('image/jpeg',0.78);
+    let box=document.getElementById('set_av_box');box.innerHTML='';let im=document.createElement('img');im.className='av-lg';im.src=newAv;box.appendChild(im);
+  };img.src=e.target.result};rd.readAsDataURL(f);
+}
+async function saveProfile(){
+  let nm=document.getElementById('set_name').value.trim()||u, bio=document.getElementById('set_bio').value.trim();
+  let res=await api({a:'set_prof',u:u,p:p,name:nm,av:newAv,bio:bio});
+  if(res.ok){profs[u]={name:nm,av:newAv,bio:bio};renderMe();drawC();if(peer)renderHdr();closeModal('settings_overlay')}
 }
 function fmtDate(dt){let y=dt.getFullYear(),cy=(new Date()).getFullYear();return '- '+dt.getDate()+' '+months[dt.getMonth()]+(y!==cy?' '+y:'')+' -'}
 function fmtFullDate(ts){let dt=new Date(ts*1000);return dt.getDate()+' '+months[dt.getMonth()]+' '+dt.getFullYear()}
@@ -106,35 +145,14 @@ function showMsgInfo(m){
   addRow(readLbl,m[3]?(fmtFullDate(m[3])+' в '+fmtTime(new Date(m[3]*1000),true)):'Не прочитано');
   document.getElementById('drawer').style.display='flex';
 }
-function openSettings(){
-  newAv=getAv(u);document.getElementById('set_user').value='@'+u;document.getElementById('set_name').value=getName(u);
-  let box=document.getElementById('set_av_box');box.innerHTML='';box.appendChild(makeAv(u,'av-lg'));
-  document.getElementById('settings_overlay').style.display='flex';
-}
-function closeSettings(){document.getElementById('settings_overlay').style.display='none'}
-function pickAvatar(inp){
-  let f=inp.files[0];inp.value='';if(!f)return;
-  let rd=new FileReader();rd.onload=e=>{let img=new Image();img.onload=()=>{
-    let c=document.createElement('canvas');c.width=120;c.height=120;
-    let s=Math.min(img.width,img.height),sx=(img.width-s)/2,sy=(img.height-s)/2;
-    c.getContext('2d').drawImage(img,sx,sy,s,s,0,0,120,120);
-    newAv=c.toDataURL('image/jpeg',0.75);
-    let box=document.getElementById('set_av_box');box.innerHTML='';let im=document.createElement('img');im.className='av-lg';im.src=newAv;box.appendChild(im);
-  };img.src=e.target.result};rd.readAsDataURL(f);
-}
-async function saveProfile(){
-  let nm=document.getElementById('set_name').value.trim()||u;
-  let res=await api({a:'set_prof',u:u,p:p,name:nm,av:newAv});
-  if(res.ok){profs[u]={name:nm,av:newAv};renderMe();drawC();if(peer)renderHdr();closeSettings()}
-}
 function renderMe(){
   let mb=document.getElementById('me_box');mb.innerHTML='';mb.appendChild(makeAv(u,'av'));
   let sp=document.createElement('span');sp.style.cssText='color:#50fa7b;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';sp.textContent=getName(u);mb.appendChild(sp);
 }
 function renderHdr(){
   let hb=document.getElementById('hdr_box');hb.innerHTML='';
-  if(!peer){hb.textContent='Выбери контакт';return}
-  hb.appendChild(makeAv(peer,'av'));
+  if(!peer){hb.classList.remove('clk');hb.textContent='Выбери контакт';return}
+  hb.classList.add('clk');hb.appendChild(makeAv(peer,'av'));
   let sp=document.createElement('span');sp.textContent=getName(peer)+' (@'+peer+')';hb.appendChild(sp);
 }
 function toggleForm(s){document.getElementById('form').style.display=s?'flex':'none';document.getElementById('show_form_btn').style.display=s?'none':'block'}
@@ -199,20 +217,20 @@ def api():
             pw = h_pwd(m['p'])
             match = next((k for k in db['users'] if k.lower() == u.lower()), None)
             if not match:
-                db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': ''}; save_db(db, sha); out = {'ok': True, 'profs': db['profiles']}
+                db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; save_db(db, sha); out = {'ok': True, 'profs': db['profiles']}
             elif match == u and db['users'][u] == pw:
-                db['profiles'].setdefault(u, {'name': u, 'av': ''}); out = {'ok': True, 'profs': db['profiles']}
+                db['profiles'].setdefault(u, {'name': u, 'av': '', 'bio': ''}); out = {'ok': True, 'profs': db['profiles']}
             elif match != u:
                 out = {'ok': False, 'info': 'Этот @юзернейм уже занят!'}
             else:
                 out = {'ok': False, 'info': 'Неверный пароль!'}
         elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
             if act == 'set_prof':
-                db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', '')}; save_db(db, sha); out = {'ok': True}
+                db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', ''), 'bio': m.get('bio', '')[:140]}; save_db(db, sha); out = {'ok': True}
             elif act == 'find':
                 t = m.get('target', '').lower()
                 found = next((k for k in db['users'] if k.lower() == t), None)
-                if found: out = {'ok': True, 'user': found, 'prof': db['profiles'].get(found, {'name': found, 'av': ''})}
+                if found: out = {'ok': True, 'user': found, 'prof': db['profiles'].get(found, {'name': found, 'av': '', 'bio': ''})}
                 else: out = {'ok': False, 'info': 'Пользователь с таким @юзернеймом не найден'}
             elif act == 'send' and m.get('txt', '').strip():
                 db['msgs'].append([u, m['peer'], m['txt'].strip(), int(time.time()), 0]); save_db(db, sha); out = {'ok': True}

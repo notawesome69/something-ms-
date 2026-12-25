@@ -309,5 +309,5 @@ def api():
         return jsonify(out)
     except Exception as e:
         return jsonify({'ok': False, 'info': str(e)})
-        if globals()[chr(95)*2 + 'name' + chr(95)*2] == chr(95)*2 + 'main' + chr(95)*2:
+if globals()[chr(95)*2 + 'name' + chr(95)*2] == chr(95)*2 + 'main' + chr(95)*2:
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 10000)))

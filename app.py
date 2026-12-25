@@ -102,7 +102,7 @@ function drawC(){let box=document.getElementById('clist');box.innerHTML='';conta
 function addC(){let c=prompt('Ник или номер собеседника:');if(!c||!c.trim())return;c=c.trim();if(c===u)return alert('Нельзя добавить самого себя');if(!contacts.includes(c)){contacts.push(c);saveC();drawC()}openC(c)}
 function openC(c){peer=c;lastHash='';document.getElementById('hdr_txt').textContent='Чат с: '+c;closeDrawer();drawC();load()}
 async function load(){
-  if(!u)return;let res=await api({a:'sync',u:u,p:p,peer:peer});let ch=false;res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});if(ch){saveC();drawC()}
+  if(!u)return;let res=await api({a:'sync',u:u,p:p,peer:peer,seen:!document.hidden});let ch=false;res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});if(ch){saveC();drawC()}
   let h=JSON.stringify(res.msgs);if(!peer||h===lastHash)return;lastHash=h;let box=document.getElementById('chat');box.innerHTML='';let prev='';
   res.msgs.forEach(m=>{
     if(m[2]){let dt=new Date(m[2]*1000),dk=dt.getFullYear()+'-'+dt.getMonth()+'-'+dt.getDate();if(dk!==prev){prev=dk;let sep=document.createElement('div');sep.className='date-sep';sep.textContent=fmtDate(dt);box.appendChild(sep)}}
@@ -113,6 +113,7 @@ async function load(){
   });box.scrollTop=box.scrollHeight;
 }
 async function send(){let inp=document.getElementById('txt'),txt=inp.value.trim();if(!peer||!txt)return;inp.value='';await api({a:'send',u:u,p:p,peer:peer,txt:txt});load()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&u&&peer)load()});
 renderLogin(true);
 </script></body></html>"""
 
@@ -135,7 +136,7 @@ def api():
             elif act == 'sync':
                 p = m.get('peer'); changed = False; now = int(time.time())
                 for x in db['msgs']:
-                    if p and x[0] == p and x[1] == u:
+                    if p and m.get('seen') and x[0] == p and x[1] == u:
                         if len(x) == 3: x.extend([0, now]); changed = True
                         elif len(x) >= 5 and not x[4]: x[4] = now; changed = True
                 if changed: save_db(db, sha)
@@ -148,4 +149,3 @@ def api():
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 10000)))
-

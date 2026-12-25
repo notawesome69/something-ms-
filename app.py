@@ -80,9 +80,12 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 <div id="set_av_box" onclick="document.getElementById('av_inp').click()" title="Нажми, чтобы сменить фото"></div>
 <div style="text-align:center;font-size:12px;color:#a6adc8">Нажми на фото, чтобы изменить аватарку</div>
 <div style="font-size:12px;color:#8be9fd">Твой @юзернейм:</div><input id="set_user" disabled style="opacity:0.6">
+<div style="font-size:12px;color:#8be9fd">Твой пароль:</div>
+<div style="display:flex;gap:6px"><input id="set_pwd" type="password" disabled style="flex:1;opacity:0.85"><button type="button" id="eye_btn" style="background:#6272a4;color:#fff;padding:0 14px" onclick="togglePwdEye()">👁️</button></div>
 <div style="font-size:12px;color:#8be9fd">Отображаемое имя:</div><input id="set_name" placeholder="Введи красивое имя">
 <div style="font-size:12px;color:#8be9fd">Описание профиля:</div><textarea id="set_bio" rows="2" maxlength="140" placeholder="Пару слов о себе..."></textarea>
 <button onclick="saveProfile()">Сохранить изменения</button>
+<button style="background:#ff5555;color:#fff;margin-top:4px;font-size:14px" onclick="deleteMyAccount()">🗑️ Удалить аккаунт</button>
 </div></div>
 
 <div id="prof_overlay" class="overlay" onclick="if(event.target===this)closeModal('prof_overlay')"><div class="modal-card" style="text-align:center">
@@ -113,25 +116,42 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 <div id="bar"><button style="background:#6272a4;color:#fff;padding:10px 12px" onclick="alert('функция пока-что не доступна, все еще в разработке...')">📎</button>
 <input type="text" id="txt" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div></div></div>
 <script>
-let u='',p='',peer='',profTarget='',contacts=[],profs={},aliases={},devInfo={},newAv='',lastHash='',timer=null,insp=false,accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
+let u='',p='',peer='',profTarget='',contacts=[],profs={},aliases={},activeUsers={},devInfo={},newAv='',lastHash='',timer=null,insp=false,accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
 const saveAccs=()=>localStorage.setItem('saved_accs',JSON.stringify(accs)),key=()=>'contacts_'+u.toLowerCase(),saveC=()=>localStorage.setItem(key(),JSON.stringify(contacts));
 const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 async function api(d){
   let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
   let txt=await r.text();try{return JSON.parse(txt)}catch(e){throw new Error('Ошибка сервера ('+r.status+')')}
 }
-const getPubName=un=>(profs[un]&&profs[un].name)?profs[un].name:un;
-const getName=un=>(un!==u && aliases[un])?aliases[un]:getPubName(un);
-const getAv=un=>(profs[un]&&profs[un].av)?profs[un].av:'';
-const getBio=un=>(profs[un]&&profs[un].bio)?profs[un].bio:'Описание пока не добавлено';
+const isDel=un=>(un!==u && Object.keys(activeUsers).length>0 && !activeUsers[un]);
+const getPubName=un=>isDel(un)?'Удалённый аккаунт':((profs[un]&&profs[un].name)?profs[un].name:un);
+const getName=un=>isDel(un)?'Удалённый аккаунт':((un!==u && aliases[un])?aliases[un]:getPubName(un));
+const getAv=un=>isDel(un)?'':((profs[un]&&profs[un].av)?profs[un].av:'');
+const getBio=un=>isDel(un)?'Этот аккаунт был удалён пользователем':((profs[un]&&profs[un].bio)?profs[un].bio:'Описание пока не добавлено');
 function makeAv(un,cls){
+  if(isDel(un)){let dv=document.createElement('div');dv.className=cls;dv.style.background='#44475a';dv.textContent='👻';return dv}
   let src=getAv(un);if(src){let im=document.createElement('img');im.className=cls;im.src=src;return im}
   let dv=document.createElement('div');dv.className=cls;dv.textContent=(getName(un)[0]||'?').toUpperCase();return dv;
 }
 function closeModal(id){document.getElementById(id).style.display='none'}
+function togglePwdEye(){
+  let inp=document.getElementById('set_pwd'), btn=document.getElementById('eye_btn');
+  if(inp.type==='password'){inp.type='text';btn.textContent='🙈'}else{inp.type='password';btn.textContent='👁️'}
+}
+async function deleteMyAccount(){
+  if(!confirm('Вы уверены, что хотите навсегда удалить свой аккаунт @'+u+'?'))return;
+  if(!confirm('После удаления ваш @юзернейм освободится, а у других пользователей вы будете отображаться как «Удалённый аккаунт». Продолжить?'))return;
+  let res=await api({a:'del_account',u:u,p:p});
+  if(res.ok){
+    accs=accs.filter(x=>x.u.toLowerCase()!==u.toLowerCase());saveAccs();
+    localStorage.removeItem(key());
+    closeModal('settings_overlay');logout();
+    alert('Ваш аккаунт успешно удалён.');
+  }
+}
 function toggleDelMenu(){let dm=document.getElementById('del_menu');dm.style.display=(dm.style.display==='flex')?'none':'flex'}
 async function toggleBan(){
-  if(!profTarget||u.toLowerCase()!=='закат')return;
+  if(!profTarget||u.toLowerCase()!=='закат'||isDel(profTarget))return;
   let info=devInfo[profTarget]||{}, isBanned=!!info.banned;
   let q=isBanned?('Разблокировать аккаунт @'+profTarget+'?'):('Заблокировать аккаунт @'+profTarget+'? Он не сможет войти в мессенджер.');
   if(!confirm(q))return;
@@ -155,18 +175,18 @@ async function doDelete(mode){
 }
 function openProfile(target){
   if(!target)return;profTarget=target;
+  let del=isDel(target), isOther=(target!==u);
   let b=document.getElementById('p_av_box');b.innerHTML='';b.appendChild(makeAv(target,'av-xl'));
   let shown=getName(target), pub=getPubName(target);
   document.getElementById('p_name').textContent=shown;
-  document.getElementById('p_real').textContent=(target!==u && aliases[target] && aliases[target]!==pub)?('Имя в профиле: '+pub):'';
-  document.getElementById('p_user').textContent='@'+target;
+  document.getElementById('p_real').textContent=(!del && isOther && aliases[target] && aliases[target]!==pub)?('Имя в профиле: '+pub):'';
+  document.getElementById('p_user').textContent=del?'@deleted':('@'+target);
   document.getElementById('p_bio').textContent=getBio(target);
-  let isOther=(target!==u);
-  document.getElementById('rename_btn').style.display=isOther?'block':'none';
+  document.getElementById('rename_btn').style.display=(isOther && !del)?'block':'none';
   document.getElementById('del_chat_btn').style.display=isOther?'block':'none';
   document.getElementById('del_menu').style.display='none';
   let dbox=document.getElementById('dev_box');
-  if(u.toLowerCase()==='закат' && isOther){
+  if(u.toLowerCase()==='закат' && isOther && !del){
     dbox.style.display='flex';
     let inf=devInfo[target]||{};
     let when=inf.ts?(fmtFullDate(inf.ts)+' в '+fmtTime(new Date(inf.ts*1000),false)):'Ещё не заходил';
@@ -178,7 +198,7 @@ function openProfile(target){
   document.getElementById('prof_overlay').style.display='flex';
 }
 async function renameCurrent(){
-  if(!profTarget||profTarget===u)return;
+  if(!profTarget||profTarget===u||isDel(profTarget))return;
   let cur=aliases[profTarget]||getPubName(profTarget);
   let nv=prompt('Как подписать контакт у себя? (Оставь пустым, чтобы вернуть имя из профиля):', cur);
   if(nv===null)return;nv=nv.trim();
@@ -186,7 +206,9 @@ async function renameCurrent(){
   if(res.ok){if(nv)aliases[profTarget]=nv;else delete aliases[profTarget];drawC();if(peer)renderHdr();openProfile(profTarget)}
 }
 function openSettings(){
-  newAv=getAv(u);document.getElementById('set_user').value='@'+u;document.getElementById('set_name').value=getPubName(u);
+  newAv=getAv(u);document.getElementById('set_user').value='@'+u;
+  let pi=document.getElementById('set_pwd');pi.type='password';pi.value=p;document.getElementById('eye_btn').textContent='👁️';
+  document.getElementById('set_name').value=getPubName(u);
   document.getElementById('set_bio').value=(profs[u]&&profs[u].bio)?profs[u].bio:'';
   let box=document.getElementById('set_av_box');box.innerHTML='';box.appendChild(makeAv(u,'av-lg'));
   document.getElementById('settings_overlay').style.display='flex';
@@ -228,7 +250,7 @@ function renderHdr(){
   let hb=document.getElementById('hdr_box');hb.innerHTML='';
   if(!peer){hb.classList.remove('clk');hb.textContent='Выбери контакт';return}
   hb.classList.add('clk');hb.appendChild(makeAv(peer,'av'));
-  let sp=document.createElement('span');sp.textContent=getName(peer)+' (@'+peer+')';hb.appendChild(sp);
+  let sp=document.createElement('span');sp.textContent=isDel(peer)?'Удалённый аккаунт':(getName(peer)+' (@'+peer+')');hb.appendChild(sp);
 }
 function toggleForm(s){document.getElementById('form').style.display=s?'flex':'none';document.getElementById('show_form_btn').style.display=s?'none':'block'}
 function renderLogin(auto){
@@ -243,7 +265,7 @@ async function loginWith(un,pw,silent,mode){
     let res=await api({a:mode||'login',u:un,p:pw});
     if(lbtn)lbtn.disabled=false;if(rbtn)rbtn.disabled=false;
     if(!res.ok){if(!silent)alert(res.info||'Ошибка входа');renderLogin(false);return}
-    u=res.user||un;p=pw;peer='';lastHash='';profs=res.profs||{};aliases=res.aliases||{};devInfo=res.dev||{};
+    u=res.user||un;p=pw;peer='';lastHash='';profs=res.profs||{};aliases=res.aliases||{};activeUsers=res.active||{};devInfo=res.dev||{};
     let idx=accs.findIndex(x=>x.u.toLowerCase()===u.toLowerCase());if(idx>=0){accs[idx].u=u;accs[idx].p=pw}else accs.push({u:u,p:pw});saveAccs();
     contacts=JSON.parse(localStorage.getItem(key())||'[]');document.getElementById('login').style.display='none';document.getElementById('app').style.display='flex';
     renderMe();renderHdr();document.getElementById('chat').innerHTML='';closeDrawer();drawC();load();if(timer)clearInterval(timer);timer=setInterval(load,2000)
@@ -259,7 +281,7 @@ async function addC(){
   if(c.toLowerCase()===u.toLowerCase())return alert('Нельзя добавить самого себя');
   let res=await api({a:'find',u:u,p:p,target:c});
   if(!res.ok)return alert(res.info);
-  let found=res.user;if(res.prof)profs[found]=res.prof;
+  let found=res.user;activeUsers[found]=1;if(res.prof)profs[found]=res.prof;
   let custom=prompt('Как подписать контакт у себя?', getName(found));
   if(custom!==null && custom.trim() && custom.trim()!==getPubName(found)){
     let al=custom.trim();await api({a:'set_alias',u:u,p:p,target:found,alias:al});aliases[found]=al;
@@ -270,12 +292,14 @@ function openC(c){peer=c;lastHash='';renderHdr();closeDrawer();drawC();load()}
 async function load(){
   if(!u)return;let res=await api({a:'sync',u:u,p:p,peer:peer,seen:!document.hidden});
   if(res.banned){logout();alert('Аккаунт заблокирован разработчиком');return}
-  let oldProfs=JSON.stringify(profs);profs=res.profs||profs;let profChanged=(JSON.stringify(profs)!==oldProfs);
+  let oldState=JSON.stringify([profs,activeUsers]);
+  profs=res.profs||profs;if(res.active)activeUsers=res.active;
+  let stateChanged=(JSON.stringify([profs,activeUsers])!==oldState);
   if(res.aliases)aliases=res.aliases;if(res.dev)devInfo=res.dev;
   let ch=false;
   if(res.removed){res.removed.forEach(rem=>{if(contacts.includes(rem)){contacts=contacts.filter(x=>x!==rem);ch=true}if(peer===rem){peer='';renderHdr();document.getElementById('chat').innerHTML=''}})}
   res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});
-  if(ch||profChanged){if(ch)saveC();renderMe();drawC();if(peer)renderHdr()}
+  if(ch||stateChanged){if(ch)saveC();renderMe();drawC();if(peer)renderHdr()}
   let h=JSON.stringify(res.msgs);if(!peer||h===lastHash)return;lastHash=h;let box=document.getElementById('chat');box.innerHTML='';let prev='';
   res.msgs.forEach(m=>{
     if(m[2]){let dt=new Date(m[2]*1000),dk=dt.getFullYear()+'-'+dt.getMonth()+'-'+dt.getDate();if(dk!==prev){prev=dk;let sep=document.createElement('div');sep.className='date-sep';sep.textContent=fmtDate(dt);box.appendChild(sep)}}
@@ -285,7 +309,7 @@ async function load(){
     box.appendChild(d);
   });box.scrollTop=box.scrollHeight;
 }
-async function send(){let inp=document.getElementById('txt'),txt=inp.value.trim();if(!peer||!txt)return;inp.value='';await api({a:'send',u:u,p:p,peer:peer,txt:txt});load()}
+async function send(){let inp=document.getElementById('txt'),txt=inp.value.trim();if(!peer||!txt)return;if(isDel(peer))return alert('Нельзя писать удалённому аккаунту');inp.value='';await api({a:'send',u:u,p:p,peer:peer,txt:txt});load()}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&u&&peer)load()});
 renderLogin(true);
 </script></body></html>"""
@@ -299,6 +323,7 @@ def api():
         m = request.get_json(force=True); db, sha = load_db()
         db.setdefault('profiles', {}); db.setdefault('aliases', {}); db.setdefault('removed', {}); db.setdefault('dev', {})
         act = m.get('a'); u = m.get('u', ''); now = int(time.time()); out = {'ok': False}
+        act_map = {k: 1 for k in db['users']}
         if act in ('login', 'reg'):
             pw = h_pwd(m['p']); match = next((k for k in db['users'] if k.lower() == u.lower()), None)
             if act == 'login':
@@ -308,17 +333,22 @@ def api():
                     db['profiles'].setdefault(match, {'name': match, 'av': '', 'bio': ''})
                     geo = get_geo(request)
                     db['dev'].setdefault(match, {}).update({'ip': geo['ip'], 'loc': geo['loc'], 'ts': now}); save_db(db, sha)
-                    out = {'ok': True, 'user': match, 'profs': db['profiles'], 'aliases': db['aliases'].get(match, {}), 'dev': db['dev'] if match.lower()==DEV_USER else {}}
+                    out = {'ok': True, 'user': match, 'profs': db['profiles'], 'aliases': db['aliases'].get(match, {}), 'active': act_map, 'dev': db['dev'] if match.lower()==DEV_USER else {}}
                 else: out = {'ok': False, 'info': 'Неверный пароль!'}
             elif act == 'reg':
                 if match: out = {'ok': False, 'info': 'Этот @юзернейм уже занят!'}
                 else:
                     geo = get_geo(request)
                     db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; db['dev'][u] = {'ip': geo['ip'], 'loc': geo['loc'], 'ts': now, 'banned': False}; save_db(db, sha)
-                    out = {'ok': True, 'user': u, 'profs': db['profiles'], 'aliases': {}, 'dev': db['dev'] if u.lower()==DEV_USER else {}}
+                    act_map[u] = 1
+                    out = {'ok': True, 'user': u, 'profs': db['profiles'], 'aliases': {}, 'active': act_map, 'dev': db['dev'] if u.lower()==DEV_USER else {}}
         elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
             if db['dev'].get(u, {}).get('banned'): return jsonify({'ok': False, 'banned': True, 'info': 'Аккаунт заблокирован разработчиком'})
-            if act == 'dev_ban' and u.lower() == DEV_USER:
+            if act == 'del_account':
+                db['users'].pop(u, None); db['profiles'].pop(u, None); db['aliases'].pop(u, None); db['dev'].pop(u, None)
+                for al_dict in db['aliases'].values(): al_dict.pop(u, None)
+                save_db(db, sha); out = {'ok': True}
+            elif act == 'dev_ban' and u.lower() == DEV_USER:
                 t = m.get('target', ''); db['dev'].setdefault(t, {})['banned'] = bool(m.get('ban')); save_db(db, sha); out = {'ok': True, 'dev': db['dev']}
             elif act == 'set_prof': db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', ''), 'bio': m.get('bio', '')[:140]}; save_db(db, sha); out = {'ok': True}
             elif act == 'set_alias':
@@ -341,6 +371,7 @@ def api():
                 save_db(db, sha); out = {'ok': True}
             elif act == 'send' and m.get('txt', '').strip():
                 p = m['peer']
+                if p not in db['users']: return jsonify({'ok': False, 'info': 'Нельзя писать удалённому аккаунту'})
                 if p in db['removed'].get(u, []): db['removed'][u].remove(p)
                 if u in db['removed'].get(p, []): db['removed'][p].remove(u)
                 db['msgs'].append([u, p, m['txt'].strip(), now, 0]); save_db(db, sha); out = {'ok': True}
@@ -355,7 +386,7 @@ def api():
                 if changed: save_db(db, sha)
                 msgs = [[x[0], x[2], x[3] if len(x)>3 else 0, x[4] if len(x)>4 else 0] for x in db['msgs'] if (x[0]==u and x[1]==p) or (x[0]==p and x[1]==u)] if p else []
                 peers = list({x[0] for x in db['msgs'] if x[1]==u} | {x[1] for x in db['msgs'] if x[0]==u})
-                out = {'ok': True, 'msgs': msgs, 'peers': peers, 'profs': db['profiles'], 'aliases': db['aliases'].get(u, {}), 'removed': rem_list, 'dev': db['dev'] if u.lower()==DEV_USER else {}}
+                out = {'ok': True, 'msgs': msgs, 'peers': peers, 'profs': db['profiles'], 'aliases': db['aliases'].get(u, {}), 'active': act_map, 'removed': rem_list, 'dev': db['dev'] if u.lower()==DEV_USER else {}}
         return jsonify(out)
     except Exception as e:
         return jsonify({'ok': False, 'info': str(e)})

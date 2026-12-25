@@ -15,9 +15,9 @@ def load_db():
     if r.status_code == 200:
         j = r.json()
         raw = base64.b64decode(j['content']).decode('utf-8').strip() if j.get('content') else requests.get(j['download_url'], headers=HEADERS).text.strip()
-        return (json.loads(raw, strict=False) if raw else {'users': {}, 'msgs': [], 'profiles': {}}), j['sha']
+        return (json.loads(raw, strict=False) if raw else {'users': {}, 'msgs': [], 'profiles': {}, 'aliases': {}}), j['sha']
     if r.status_code == 404:
-        return {'users': {}, 'msgs': [], 'profiles': {}}, None
+        return {'users': {}, 'msgs': [], 'profiles': {}, 'aliases': {}}, None
     raise Exception(f"GitHub error {r.status_code}: {r.text}")
 
 def save_db(data, sha):
@@ -55,6 +55,7 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 #set_btn{background:#44475a;color:#f8f8f2;padding:10px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px}
 @media(max-width:650px){#app{flex-direction:column}#side{width:100%;border-right:none;border-bottom:1px solid #44475a}#clist{flex-direction:row;overflow-x:auto}}
 </style></head><body>
+
 <div id="login"><h2 style="margin:0;text-align:center">🚙 something-ms-</h2><div id="saved" style="display:flex;flex-direction:column;gap:6px"></div>
 <div id="form" style="display:flex;flex-direction:column;gap:10px"><input id="u" placeholder="Уникальный @юзернейм"><input id="p" type="password" placeholder="Пароль" onkeydown="if(event.key==='Enter')auth('login')">
 <div style="display:flex;gap:8px"><button id="lbtn" style="flex:1" onclick="auth('login')">Войти</button><button id="rbtn" style="flex:1;background:#bd93f9;color:#1e1e2e" onclick="auth('reg')">Создать аккаунт</button></div></div>
@@ -75,10 +76,11 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;color:#bd93f9">Профиль</h3><button style="background:#ff5555;color:#fff;padding:6px 11px" onclick="closeModal('prof_overlay')">✕</button></div>
 <div id="p_av_box" style="margin:6px 0"></div>
 <div id="p_name" style="font-size:20px;font-weight:700;color:#f8f8f2"></div>
+<div id="p_real" style="font-size:13px;color:#a6adc8"></div>
 <div id="p_user" style="font-size:14px;color:#50fa7b"></div>
+<button id="rename_btn" style="display:none;background:#6272a4;color:#fff;padding:9px;font-size:14px;margin-top:2px" onclick="renameCurrent()">✏️ Переименовать контакт у себя</button>
 <div style="background:#1e1e2e;padding:12px;border-radius:12px;text-align:left;margin-top:4px"><div class="d-lbl">О себе:</div><div id="p_bio" class="d-val" style="white-space:pre-wrap"></div></div>
 </div></div>
-
 <div id="app"><div id="side"><div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><div id="me_box" style="display:flex;align-items:center;gap:6px;overflow:hidden;cursor:pointer" onclick="openProfile(u)"></div>
 <div style="display:flex;gap:4px"><button style="background:#6272a4;color:#fff;padding:6px 10px" onclick="addC()" title="Найти по @юзернейму">+</button><button style="background:#ff5555;color:#fff;padding:6px 10px" onclick="logout()">Выйти</button></div></div>
 <div id="clist"></div><button id="set_btn" onclick="openSettings()">⚙️ Настройки</button></div>
@@ -88,14 +90,15 @@ input,textarea,button{padding:12px;border-radius:12px;border:none;font-size:16px
 <input type="text" id="txt" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')send()"><button onclick="send()">➤</button></div></div></div>
 
 <script>
-let u='',p='',peer='',contacts=[],profs={},newAv='',lastHash='',timer=null,insp=false,accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
+let u='',p='',peer='',profTarget='',contacts=[],profs={},aliases={},newAv='',lastHash='',timer=null,insp=false,accs=JSON.parse(localStorage.getItem('saved_accs')||'[]');
 const saveAccs=()=>localStorage.setItem('saved_accs',JSON.stringify(accs)),key=()=>'contacts_'+u.toLowerCase(),saveC=()=>localStorage.setItem(key(),JSON.stringify(contacts));
 const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 async function api(d){
   let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
   let txt=await r.text();try{return JSON.parse(txt)}catch(e){throw new Error('Ошибка сервера ('+r.status+')')}
 }
-const getName=un=>(profs[un]&&profs[un].name)?profs[un].name:un;
+const getPubName=un=>(profs[un]&&profs[un].name)?profs[un].name:un;
+const getName=un=>(un!==u && aliases[un])?aliases[un]:getPubName(un);
 const getAv=un=>(profs[un]&&profs[un].av)?profs[un].av:'';
 const getBio=un=>(profs[un]&&profs[un].bio)?profs[un].bio:'Описание пока не добавлено';
 function makeAv(un,cls){
@@ -104,15 +107,30 @@ function makeAv(un,cls){
 }
 function closeModal(id){document.getElementById(id).style.display='none'}
 function openProfile(target){
-  if(!target)return;
+  if(!target)return;profTarget=target;
   let b=document.getElementById('p_av_box');b.innerHTML='';b.appendChild(makeAv(target,'av-xl'));
-  document.getElementById('p_name').textContent=getName(target);
+  let shown=getName(target), pub=getPubName(target);
+  document.getElementById('p_name').textContent=shown;
+  document.getElementById('p_real').textContent=(target!==u && aliases[target] && aliases[target]!==pub)?('Имя в профиле: '+pub):'';
   document.getElementById('p_user').textContent='@'+target;
   document.getElementById('p_bio').textContent=getBio(target);
+  document.getElementById('rename_btn').style.display=(target!==u)?'block':'none';
   document.getElementById('prof_overlay').style.display='flex';
 }
+async function renameCurrent(){
+  if(!profTarget||profTarget===u)return;
+  let cur=aliases[profTarget]||getPubName(profTarget);
+  let nv=prompt('Как подписать контакт у себя? (Оставь пустым, чтобы вернуть имя из профиля):', cur);
+  if(nv===null)return;
+  nv=nv.trim();
+  let res=await api({a:'set_alias',u:u,p:p,target:profTarget,alias:nv});
+  if(res.ok){
+    if(nv)aliases[profTarget]=nv; else delete aliases[profTarget];
+    drawC();if(peer)renderHdr();openProfile(profTarget);
+  }
+}
 function openSettings(){
-  newAv=getAv(u);document.getElementById('set_user').value='@'+u;document.getElementById('set_name').value=getName(u);
+  newAv=getAv(u);document.getElementById('set_user').value='@'+u;document.getElementById('set_name').value=getPubName(u);
   document.getElementById('set_bio').value=(profs[u]&&profs[u].bio)?profs[u].bio:'';
   let box=document.getElementById('set_av_box');box.innerHTML='';box.appendChild(makeAv(u,'av-lg'));
   document.getElementById('settings_overlay').style.display='flex';
@@ -148,7 +166,7 @@ function showMsgInfo(m){
 }
 function renderMe(){
   let mb=document.getElementById('me_box');mb.innerHTML='';mb.appendChild(makeAv(u,'av'));
-  let sp=document.createElement('span');sp.style.cssText='color:#50fa7b;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';sp.textContent=getName(u);mb.appendChild(sp);
+  let sp=document.createElement('span');sp.style.cssText='color:#50fa7b;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';sp.textContent=getPubName(u);mb.appendChild(sp);
 }
 function renderHdr(){
   let hb=document.getElementById('hdr_box');hb.innerHTML='';
@@ -169,7 +187,7 @@ async function loginWith(un,pw,silent,mode){
     let res=await api({a:mode||'login',u:un,p:pw});
     if(lbtn)lbtn.disabled=false;if(rbtn)rbtn.disabled=false;
     if(!res.ok){if(!silent)alert(res.info||'Ошибка входа');renderLogin(false);return}
-    u=res.user||un;p=pw;peer='';lastHash='';profs=res.profs||{};
+    u=res.user||un;p=pw;peer='';lastHash='';profs=res.profs||{};aliases=res.aliases||{};
     let idx=accs.findIndex(x=>x.u.toLowerCase()===u.toLowerCase());if(idx>=0){accs[idx].u=u;accs[idx].p=pw}else accs.push({u:u,p:pw});saveAccs();
     contacts=JSON.parse(localStorage.getItem(key())||'[]');document.getElementById('login').style.display='none';document.getElementById('app').style.display='flex';
     renderMe();renderHdr();document.getElementById('chat').innerHTML='';closeDrawer();drawC();load();if(timer)clearInterval(timer);timer=setInterval(load,2000)
@@ -186,12 +204,19 @@ async function addC(){
   let res=await api({a:'find',u:u,p:p,target:c});
   if(!res.ok)return alert(res.info);
   let found=res.user;if(res.prof)profs[found]=res.prof;
+  let custom=prompt('Как подписать контакт у себя?', getName(found));
+  if(custom!==null && custom.trim() && custom.trim()!==getPubName(found)){
+    let al=custom.trim();
+    await api({a:'set_alias',u:u,p:p,target:found,alias:al});
+    aliases[found]=al;
+  }
   if(!contacts.includes(found)){contacts.push(found);saveC();drawC()}openC(found);
 }
 function openC(c){peer=c;lastHash='';renderHdr();closeDrawer();drawC();load()}
 async function load(){
   if(!u)return;let res=await api({a:'sync',u:u,p:p,peer:peer,seen:!document.hidden});
   let oldProfs=JSON.stringify(profs);profs=res.profs||profs;let profChanged=(JSON.stringify(profs)!==oldProfs);
+  if(res.aliases)aliases=res.aliases;
   let ch=false;res.peers.forEach(s=>{if(s!==u&&!contacts.includes(s)){contacts.push(s);ch=true}});
   if(ch||profChanged){if(ch)saveC();renderMe();drawC();if(peer)renderHdr()}
   let h=JSON.stringify(res.msgs);if(!peer||h===lastHash)return;lastHash=h;let box=document.getElementById('chat');box.innerHTML='';let prev='';
@@ -215,7 +240,7 @@ def index():
 @app.route('/api', methods=['POST'])
 def api():
     try:
-        m = request.get_json(force=True); db, sha = load_db(); db.setdefault('profiles', {}); act = m.get('a'); u = m.get('u', ''); out = {'ok': False}
+        m = request.get_json(force=True); db, sha = load_db(); db.setdefault('profiles', {}); db.setdefault('aliases', {}); act = m.get('a'); u = m.get('u', ''); out = {'ok': False}
         if act in ('login', 'reg'):
             pw = h_pwd(m['p'])
             match = next((k for k in db['users'] if k.lower() == u.lower()), None)
@@ -223,16 +248,22 @@ def api():
                 if not match: out = {'ok': False, 'info': 'Такого аккаунта не существует, проверьте правильно ли вы написали @юзернейм'}
                 elif db['users'][match] == pw:
                     db['profiles'].setdefault(match, {'name': match, 'av': '', 'bio': ''})
-                    out = {'ok': True, 'user': match, 'profs': db['profiles']}
+                    out = {'ok': True, 'user': match, 'profs': db['profiles'], 'aliases': db['aliases'].get(match, {})}
                 else: out = {'ok': False, 'info': 'Неверный пароль!'}
             elif act == 'reg':
                 if match: out = {'ok': False, 'info': 'Этот @юзернейм уже занят!'}
                 else:
                     db['users'][u] = pw; db['profiles'][u] = {'name': u, 'av': '', 'bio': ''}; save_db(db, sha)
-                    out = {'ok': True, 'user': u, 'profs': db['profiles']}
+                    out = {'ok': True, 'user': u, 'profs': db['profiles'], 'aliases': {}}
         elif u in db['users'] and db['users'][u] == h_pwd(m.get('p', '')):
             if act == 'set_prof':
                 db['profiles'][u] = {'name': m.get('name', u)[:30], 'av': m.get('av', ''), 'bio': m.get('bio', '')[:140]}; save_db(db, sha); out = {'ok': True}
+            elif act == 'set_alias':
+                t = m.get('target', ''); al = m.get('alias', '')[:30]
+                user_al = db['aliases'].setdefault(u, {})
+                if al: user_al[t] = al
+                else: user_al.pop(t, None)
+                save_db(db, sha); out = {'ok': True}
             elif act == 'find':
                 t = m.get('target', '').lower()
                 found = next((k for k in db['users'] if k.lower() == t), None)
@@ -249,7 +280,7 @@ def api():
                 if changed: save_db(db, sha)
                 msgs = [[x[0], x[2], x[3] if len(x)>3 else 0, x[4] if len(x)>4 else 0] for x in db['msgs'] if (x[0]==u and x[1]==p) or (x[0]==p and x[1]==u)] if p else []
                 peers = list({x[0] for x in db['msgs'] if x[1]==u} | {x[1] for x in db['msgs'] if x[0]==u})
-                out = {'ok': True, 'msgs': msgs, 'peers': peers, 'profs': db['profiles']}
+                out = {'ok': True, 'msgs': msgs, 'peers': peers, 'profs': db['profiles'], 'aliases': db['aliases'].get(u, {})}
         return jsonify(out)
     except Exception as e:
         return jsonify({'ok': False, 'info': str(e)})
